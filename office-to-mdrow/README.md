@@ -2,87 +2,129 @@
 
 Convert Microsoft Office files from the VS Code Explorer context menu.
 
-The extension currently converts Excel and Word files into editable text-based formats. Conversion runs locally and writes the generated file next to the selected Office file.
+`office to mdraw` runs locally, reads Office Open XML packages directly, and writes converted files next to the selected Office file. It is designed for documents that need to be reviewed, edited, or handed to AI tools as Markdown or Draw.io-compatible files.
 
 ## Supported Conversions
 
-| Input | Output | Status |
+| Input | Command | Output |
 |---|---|---|
-| `.xlsx` | `.drawio` | Supported |
-| `.xlsx` | `.md` and `resources/` | Supported |
-| `.docx` | `.md` and `resources/` | Supported |
-| `.pptx` | Marp Markdown and `.drawio.svg` slides | Supported |
+| `.xlsx` | Convert Excel to Draw.io | Single `.drawio` file |
+| `.xlsx` | Convert Excel to Draw.io split | Sheet index Markdown and per-sheet `.drawio.svg` files |
+| `.xlsx` | Convert Excel to Markdown | Workbook folder with sheet Markdown and shared `resources/` |
+| `.xlsx` | Convert Excel to Markdown split | Workbook folder with per-sheet Markdown and per-sheet resource folders |
+| `.docx` | Convert Word to Draw.io | Single `.drawio.svg` file |
+| `.docx` | Convert Word to Draw.io split | Page index Markdown and per-page `.drawio.svg` files |
+| `.docx` | Convert Word to Markdown | Document folder with one Markdown file and resources |
+| `.docx` | Convert Word to Markdown split | Document folder with page index Markdown and per-page Markdown files |
+| `.pptx` | Convert PowerPoint to Marp | Marp Markdown and per-slide `.drawio.svg` files |
 
-## How to Use
+## How To Use
 
-1. Open a folder in VS Code.
+1. Open a trusted folder in VS Code.
 2. Right-click an Office file in the Explorer.
-3. Select one of the conversion commands:
+3. Select one of the `office to mdraw` conversion commands.
+4. Confirm overwrite if an output path already exists.
+5. Open the generated file or folder next to the source Office file.
 
-   - `Convert Excel to Draw.io`
+The extension is disabled in untrusted workspaces because conversion reads Office file contents and writes generated files to the workspace.
 
-     ![Convert Excel to Draw.io context menu](https://raw.githubusercontent.com/comecomenakau/officeNIKI/30.developAndTest/office-to-mdrow/image/README/1778455217913.png)
+## Output Layout
 
-   - `Convert Excel to Markdown`
+### Excel
 
-   - `Convert Word to Markdown`
-
-     ![Convert Word to Markdown context menu](https://raw.githubusercontent.com/comecomenakau/officeNIKI/30.developAndTest/office-to-mdrow/image/README/1778455291868.png)
-
-   - `Convert PowerPoint to Marp`
-
-4. The converted file is created in the same folder as the source file.
-
-   Excel to Draw.io result:
-
-   ![Excel to Draw.io conversion result](https://raw.githubusercontent.com/comecomenakau/officeNIKI/30.developAndTest/office-to-mdrow/image/README/1778455462127.png)
-
-   Word to Markdown result:
-
-   ![Word to Markdown conversion result](https://raw.githubusercontent.com/comecomenakau/officeNIKI/30.developAndTest/office-to-mdrow/image/README/1778455542849.png)
-
-## Conversion Details
-
-### Excel to Draw.io
-
-- Reads `.xlsx` files as Office Open XML.
-- Converts sheets into Draw.io pages.
-- Converts cell text, basic tables, shapes, connectors, and embedded images.
-- Embeds Excel images as base64 data URIs inside the Draw.io XML.
-- Outputs a `.drawio` file next to the source workbook.
-
-### Excel to Markdown
-
-- Reads `.xlsx` files as Office Open XML.
-- Outputs a folder named after the workbook.
-- Writes one Markdown file named after the workbook.
-- Groups each sheet under a `# シート名` heading.
-- Exports sheet images into `resources/` as `シート名-1.png`, `シート名-2.png`, and so on.
-- References images from Markdown using relative paths.
-
-### Word to Markdown
-
-- Reads `.docx` files as Office Open XML.
-- Converts headings, paragraphs, tables, images, and simple shape text.
-- Exports Word images into a `resources/` folder.
-- References images from Markdown using relative paths.
-- Outputs a `.md` file next to the source document.
-
-### PowerPoint to Marp
-
-PowerPoint `.pptx` to Marp Markdown conversion treats Marp as the display format and Draw.io SVG as the editable slide source.
-
-Output:
+Draw.io:
 
 ```text
-pptx-file-name/
-  pptx-file-name.md
+sample.xlsx
+sample.drawio
+```
+
+Draw.io split:
+
+```text
+sample_drawio_split/
+  sample.drawio.md
+  drawio/
+    01_Sheet.drawio.svg
+    02_Sheet.drawio.svg
+```
+
+Markdown:
+
+```text
+sample/
+  sample.md
+  sheets/
+    01_Sheet.md
+    02_Sheet.md
+  resources/
+    image1.png
+```
+
+Markdown split:
+
+```text
+sample_md_split/
+  sample.md
+  sheets/
+    01_Sheet.md
+    01_Sheet_resources/
+      01_Sheet-1.png
+```
+
+### Word
+
+Draw.io:
+
+```text
+sample.docx
+sample.drawio.svg
+```
+
+Draw.io split:
+
+```text
+sample_drawio_split/
+  sample.drawio.md
+  drawio/
+    page001.drawio.svg
+    page002.drawio.svg
+```
+
+Markdown:
+
+```text
+sample/
+  sample.md
+  sampleresource/
+    image1.png
+```
+
+Markdown split:
+
+```text
+sample_md_split/
+  sample.md
+  pages/
+    page001.md
+    page002.md
+  sampleresource/
+    image1.png
+```
+
+Word page splitting uses explicit Open XML page breaks such as `w:br w:type="page"` and `w:lastRenderedPageBreak`. If no page boundary is available, the document is treated as one page.
+
+### PowerPoint
+
+```text
+sample/
+  sample.md
   slide/
     slide001.drawio.svg
     slide002.drawio.svg
 ```
 
-Marp structure:
+The generated Marp Markdown references `.drawio.svg` files directly:
 
 ```md
 ---
@@ -96,50 +138,47 @@ marp: true
 ![bg contain](slide/slide002.drawio.svg)
 ```
 
-- Converts each PowerPoint slide into one `.drawio.svg` file.
-- Embeds slide images, backgrounds, shapes, and tables into that slide-level SVG.
-- Embeds Draw.io editing data in the SVG so the SVG itself is both the display asset and the editable source.
-- Does not generate separate `.drawio` files for PowerPoint slides.
-- Does not output separate slide image/background files for PowerPoint Marp.
-- Uses Marp only as a presentation/display wrapper that references the `.drawio.svg` files.
-- Avoids duplicated editable/display artifacts, so there is no risk of `.drawio` and exported `.svg` drifting out of sync.
+## Conversion Notes
 
-## Requirements
+- Excel Draw.io output preserves sheets as Draw.io diagrams.
+- Excel and Word split modes are intended for smaller AI review contexts.
+- Word conversion prioritizes document structure and readable content over exact page layout.
+- PowerPoint conversion uses Marp as a display wrapper and `.drawio.svg` as the editable slide source.
+- `.drawio.svg` files embed Draw.io editing data in the SVG `content` attribute.
+- Separate `.drawio` files are not generated for split Draw.io SVG outputs.
 
-No Python installation is required. The conversion logic is implemented in TypeScript and runs inside the VS Code extension environment.
-
-The extension is disabled in untrusted workspaces because conversion reads Office package contents and writes generated files next to the selected source file.
-
-Very large or suspicious Office packages are rejected before conversion, including packages with too many ZIP entries, oversized XML entries, oversized images, or excessive sheet/slide counts.
-
-## Data Usage
+## Security And Data Usage
 
 - All conversion runs locally on your machine.
-- Selected Office file contents are used only to generate the converted output.
-- This extension does not upload Office files or conversion results to any external server.
-- This extension does not collect telemetry.
-
-## Output Policy
-
-- If a conversion target already exists, the extension asks before overwriting it.
-- Intermediate JSON is not kept as a final output.
-- Word images are written to `resources/`.
-- Excel Draw.io images are embedded in the Draw.io XML.
-- Excel Markdown images are written to `resources/`.
-- PowerPoint Marp output references editable `.drawio.svg` slide files only, without separate `.drawio` files.
+- Office files and generated outputs are not uploaded.
+- Telemetry is not collected.
+- External Office relationships are ignored.
+- Suspicious Office packages are rejected before conversion, including oversized packages, too many ZIP entries, oversized XML entries, oversized images, and unsafe package paths.
 - Embedded images are limited to common raster web formats: PNG, JPEG, GIF, and WebP.
+- Existing output files or folders require overwrite confirmation.
 
-## Maintenance
+## Development
 
-Dependency updates are checked weekly by Dependabot for npm packages under `office-to-mdrow/` and GitHub Actions workflows. Pull requests and pushes that touch this extension run CI with install, compile, tests, dependency audit, VSIX packaging, and VSIX content listing.
+Install dependencies and run checks from the extension directory:
 
-## Release Checklist
+```sh
+cd office-to-mdrow
+npm install
+npm test
+```
 
-Run the same checks locally before publishing a VSIX:
+Build a VSIX package:
+
+```sh
+cd office-to-mdrow
+npm run package
+```
+
+Run the full local release check:
 
 ```sh
 cd office-to-mdrow
 npm run release:check
 ```
 
-The release check performs a clean install, compiles TypeScript, runs unit and security tests, runs runtime and full dependency audits, builds the VSIX, and lists the files included in the package.
+The release check performs install, TypeScript compile, unit and security tests, dependency audits, VSIX packaging, and VSIX content listing.
