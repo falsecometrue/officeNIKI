@@ -4,7 +4,7 @@ const path = require("node:path");
 const test = require("node:test");
 const AdmZip = require("adm-zip");
 const { XMLParser } = require("fast-xml-parser");
-const { convertXlsxToDrawio } = require("../out/converters/xlsxToDrawio");
+const { convertXlsxToDrawio, convertXlsxToDrawioSplit } = require("../out/converters/xlsxToDrawio");
 const { asArray, copyFixture, unitTestDataDir } = require("./helpers");
 
 const parser = new XMLParser({
@@ -25,6 +25,19 @@ async function convertFixture(name) {
   const xml = fs.readFileSync(drawioPath, "utf8");
   const parsed = parser.parse(xml);
   return { workbookPath, drawioPath, xml, parsed };
+}
+
+async function convertFixtureSplit(name) {
+  const workbookPath = copyTestWorkbook(name);
+  const indexPath = await convertXlsxToDrawioSplit(workbookPath);
+  const workbookName = path.parse(workbookPath).name;
+  const outputDir = path.join(path.dirname(workbookPath), `${workbookName}_drawio_split`);
+  const drawioDir = path.join(outputDir, "drawio");
+  const indexMarkdown = fs.readFileSync(indexPath, "utf8");
+  const drawioEntries = fs.readdirSync(drawioDir);
+  const drawioFiles = fs.readdirSync(drawioDir).filter((entry) => entry.endsWith(".drawio"));
+  const drawioSvgFiles = fs.readdirSync(drawioDir).filter((entry) => entry.endsWith(".drawio.svg"));
+  return { workbookPath, indexPath, outputDir, drawioDir, indexMarkdown, drawioEntries, drawioFiles, drawioSvgFiles };
 }
 
 function workbookSheetNames(workbookPath) {
@@ -79,4 +92,28 @@ test("UT-F01-012: 入力シートと同数のdiagramを出力し、diagram名が
   const { workbookPath, parsed } = await convertFixture("UT-F01-001_012.xlsx");
 
   assert.deepEqual(diagramNames(parsed), workbookSheetNames(workbookPath));
+});
+
+test("UT-F01-013: Draw.io splitはリンクMarkdownと表示・編集用.drawio.svgを出力する", async () => {
+  const { workbookPath, indexPath, outputDir, drawioDir, indexMarkdown, drawioEntries, drawioFiles, drawioSvgFiles } = await convertFixtureSplit("UT-F01-009.xlsx");
+
+  assert.equal(path.basename(outputDir), `${path.parse(workbookPath).name}_drawio_split`);
+  assert.equal(path.basename(indexPath), `${path.parse(workbookPath).name}.drawio.md`);
+  assert.equal(fs.existsSync(drawioDir), true);
+  assert.deepEqual(drawioEntries.sort(), ["01_オブジェクト.drawio.svg", "02_画像あり.drawio.svg"]);
+  assert.deepEqual(drawioFiles.sort(), []);
+  assert.deepEqual(drawioSvgFiles.sort(), ["01_オブジェクト.drawio.svg", "02_画像あり.drawio.svg"]);
+  assert.match(indexMarkdown, /\[オブジェクト\]\(drawio\/01_%E3%82%AA%E3%83%96%E3%82%B8%E3%82%A7%E3%82%AF%E3%83%88\.drawio\.svg\)/);
+  assert.match(indexMarkdown, /!\[オブジェクト\]\(drawio\/01_%E3%82%AA%E3%83%96%E3%82%B8%E3%82%A7%E3%82%AF%E3%83%88\.drawio\.svg\)/);
+  assert.match(indexMarkdown, /\[画像あり\]\(drawio\/02_%E7%94%BB%E5%83%8F%E3%81%82%E3%82%8A\.drawio\.svg\)/);
+  assert.match(indexMarkdown, /!\[画像あり\]\(drawio\/02_%E7%94%BB%E5%83%8F%E3%81%82%E3%82%8A\.drawio\.svg\)/);
+
+  for (const drawioSvgFile of drawioSvgFiles) {
+    const svg = fs.readFileSync(path.join(drawioDir, drawioSvgFile), "utf8");
+    const parsed = parser.parse(svg);
+    assert.match(parsed.svg.content, /<mxfile host="app.diagrams.net">/);
+    const parsedContent = parser.parse(parsed.svg.content);
+    assert.equal(asArray(parsedContent.mxfile?.diagram).length, 1);
+    assert.match(svg, /<foreignObject|<image|<rect/);
+  }
 });

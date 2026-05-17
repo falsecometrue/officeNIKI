@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
-const { convertXlsxToMarkdown } = require("../out/converters/xlsxToMarkdown");
+const { convertXlsxToMarkdown, convertXlsxToMarkdownSplit } = require("../out/converters/xlsxToMarkdown");
 const { copyFixture, unitTestDataDir } = require("./helpers");
 
 const testDataDir = unitTestDataDir("UT_F01_excel→drowio変換機能");
@@ -26,6 +26,24 @@ async function convertFixture(name) {
     ? fs.readdirSync(resourceDir).filter((entry) => fs.statSync(path.join(resourceDir, entry)).isFile())
     : [];
   return { markdownPath, outputDir, sheetsDir, resourceDir, markdownFiles, sheetMarkdownFiles, resources };
+}
+
+async function convertFixtureSplit(name) {
+  const workbookPath = copyTestWorkbook(name);
+  const markdownPath = await convertXlsxToMarkdownSplit(workbookPath);
+  const workbookName = path.parse(workbookPath).name;
+  const outputDir = path.join(path.dirname(workbookPath), `${workbookName}_md_split`);
+  const sheetsDir = path.join(outputDir, "sheets");
+  const resourceDir = path.join(outputDir, "resources");
+  const markdownFiles = fs.readdirSync(outputDir).filter((entry) => entry.endsWith(".md"));
+  const sheetMarkdownFiles = fs.existsSync(sheetsDir)
+    ? fs.readdirSync(sheetsDir).filter((entry) => entry.endsWith(".md"))
+    : [];
+  const sheetResourceDir = path.join(sheetsDir, "02_画像あり_resources");
+  const sheetResources = fs.existsSync(sheetResourceDir)
+    ? fs.readdirSync(sheetResourceDir).filter((entry) => fs.statSync(path.join(sheetResourceDir, entry)).isFile())
+    : [];
+  return { markdownPath, outputDir, sheetsDir, resourceDir, markdownFiles, sheetMarkdownFiles, sheetResourceDir, sheetResources };
 }
 
 test("UT-F03-001: Excelをインデックス、シート別Markdown、resourcesへ出力する", async () => {
@@ -55,4 +73,18 @@ test("UT-F03-002: Markdownから画像リソースを相対参照する", async 
   assert.doesNotMatch(imageMarkdown, /<colgroup>/);
   assert.match(imageMarkdown, /^## Image 1$/m);
   assert.match(imageMarkdown, /<img src="\.\.\/resources\/02_画像あり-1\.png" alt="[^"]*" width="\d+">/);
+});
+
+test("UT-F03-003: Markdown splitは個別シートリソースフォルダへ画像を出力する", async () => {
+  const { markdownPath, outputDir, sheetsDir, resourceDir, markdownFiles, sheetMarkdownFiles, sheetResourceDir, sheetResources } = await convertFixtureSplit("UT-F01-009.xlsx");
+  const imageMarkdown = fs.readFileSync(path.join(sheetsDir, "02_画像あり.md"), "utf8");
+
+  assert.equal(path.dirname(markdownPath), outputDir);
+  assert.deepEqual(markdownFiles.sort(), ["UT-F01-009.md"]);
+  assert.deepEqual(sheetMarkdownFiles.sort(), ["01_オブジェクト.md", "02_画像あり.md"]);
+  assert.equal(fs.existsSync(resourceDir), false);
+  assert.equal(fs.existsSync(sheetResourceDir), true);
+  assert.deepEqual(sheetResources.sort(), ["02_画像あり-1.png", "02_画像あり-2.png", "02_画像あり-3.png", "02_画像あり-4.png"]);
+  assert.match(imageMarkdown, /<img src="02_画像あり_resources\/02_画像あり-1\.png" alt="[^"]*" width="\d+">/);
+  assert.doesNotMatch(imageMarkdown, /\.\.\/resources\//);
 });

@@ -12,6 +12,12 @@ Word→Markdown変換機能について、Word文書の主要要素、画像外�
 - 画像はbase64ではなく、`resources/` フォルダ配下へ外部ファイルとして出力する。
 - Markdown本文から画像は相対パスで参照する。
 - HTML tableによる左右レイアウトは採用しない。
+- 変換形式として、以下の4つの出力パターンを想定する。
+  - `drowio`: Word文書全体を1件のDraw.io相当形式に変換して1ファイル出力する。
+  - `drowio split`: Word文書をページまたはセクション単位で分割し、複数のDraw.io相当ファイルを出力する。
+  - `md`: Word文書全体を1件のMarkdownに変換して1ファイル出力する。
+  - `md split`: Word文書をページまたはセクション単位で分割し、複数のMarkdownファイルを出力する。
+- Wordの分割単位はページまたはセクション等で相談し、設計時に確定する。
 - Word表示との完全一致は判定対象外とし、本仕様書に記載したMarkdown記法、出力ファイル数、画像ファイル数、リンク数、処理時間を合格基準とする。
 
 ## 3. テスト観点
@@ -27,6 +33,7 @@ Word→Markdown変換機能について、Word文書の主要要素、画像外�
 | 画像プレースホルダー | 1x1画像 | 1x1画像は `resources/` に出力されず、Markdown画像リンクも出力されない |
 | Word図形 | 図形、テキストボックス、単純フロー図 | 画像化できる図形は画像リンク、単純フロー図はMermaidコードブロック、テキストのみ取得できる図形は本文テキストとして出力される |
 | Mermaid候補 | 単純な開始・処理・終了のフロー図 | Markdown内に ` ```mermaid ` と `flowchart` が1件以上出力される |
+| 出力形式 | drowio / drowio split / md / md split | Word文書が指定した出力形式で正しいファイル数・構造で出力される |
 | HTML tableレイアウト | 画像横に説明文があるWordレイアウト | Markdown内にレイアウト目的の `<table>` が出力されず、画像リンクと本文段落として出力される |
 | 出力先 | 右クリック選択したWordファイル | 入力Wordと同一フォルダに `.md` と `resources/` が出力される |
 | 複数ページ | 1〜100ページ相当の文書 | 本文順が維持され、先頭ブロックから末尾ブロックまでMarkdownに出力される |
@@ -58,6 +65,9 @@ Word→Markdown変換機能について、Word文書の主要要素、画像外�
 | UT-F02-017 | 図形テキスト | テキストボックス1件を含むWord | テキスト抽出 | テキストボックス内文字列がMarkdown本文に1件出力される |
 | UT-F02-018 | Mermaid候補 | 開始、処理、終了の単純フロー図を含むWord | Mermaid出力 | Markdown内に ` ```mermaid `、`flowchart`、開始/処理/終了のラベルが各1件以上出力される |
 | UT-F02-019 | 複合 | 見出し、段落、表、画像、箇条書き、図形を各1件以上含むWord | 総合変換 | Markdown内に見出し行、本文、Markdown table、画像リンク、list行、図形由来テキストまたはMermaidが各1件以上存在する |
+| UT-F02-036 | drowio | `sample.docx` | Draw.io生成 | `sample.drawio` が入力Wordと同一フォルダに1件出力される |
+| UT-F02-037 | drowio split | 2ページ相当のWord | Draw.io分割生成 | `sample-01.drawio`、`sample-02.drawio` 等がページ/セクション単位で出力される |
+| UT-F02-038 | md split | 2ページ相当のWord | Markdown分割生成 | `sample-01.md`、`sample-02.md` 等がページ/セクション単位で出力される |
 | UT-F02-020 | 出力先 | `/path/to/sample.docx` | 同一フォルダ出力 | `/path/to/sample.md` と `/path/to/resources/` が出力される |
 | UT-F02-021 | ファイル名 | 日本語、空白、括弧を含むWordファイル名 | 出力ファイル名 | 入力拡張子 `.docx` を `.md` に置換したファイル名で出力される |
 | UT-F02-022 | ページ数最小 | 1ページ相当のWord | 基本変換 | Markdownが1件出力され、本文テキストが1件以上含まれる |
@@ -96,6 +106,7 @@ Word→Markdown変換機能について、Word文書の主要要素、画像外�
 - 画像リンクは相対パスであり、`data:image/` を含まないこと。
 - Markdown tableケースでは、表ごとにヘッダー区切り行 `|---` が1行以上出力されること。
 - HTML tableレイアウト不使用ケースでは、Markdown内にレイアウト目的の `<table>` が出力されないこと。
+- drowio / drowio split / md / md split の各出力形式が仕様どおりに出力されること。
 - Mermaid候補ケースでは、Mermaidコードブロックと `flowchart` が出力されること。
 - 通常サイズの単一ファイルは3秒以内にMarkdown出力まで完了すること。
 - エラー系では、Markdownとresourcesを出力せずエラー終了すること。

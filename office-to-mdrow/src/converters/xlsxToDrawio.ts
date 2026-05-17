@@ -1,7 +1,10 @@
+import * as fs from "fs";
 import * as path from "path";
 import AdmZip = require("adm-zip");
 import {
   asArray,
+  createTempOutputDirectory,
+  discardTempOutput,
   entries,
   findAll,
   first,
@@ -11,6 +14,7 @@ import {
   quoteAttr,
   readImage,
   readXml,
+  replaceOutputPath,
   resolvePackagePath,
   round,
   textContent,
@@ -35,6 +39,64 @@ export async function convertXlsxToDrawio(sourcePath: string): Promise<string> {
   const intermediate = buildXlsxIntermediate(sourcePath);
   writeFileAtomically(drawioPath, makeDrawio(intermediate), "utf8");
   return drawioPath;
+}
+
+export async function convertXlsxToDrawioSplit(sourcePath: string): Promise<string> {
+  const sourceName = path.parse(sourcePath).name;
+  const finalOutputDir = path.join(path.dirname(sourcePath), `${sourceName}_drawio_split`);
+  const finalIndexPath = path.join(finalOutputDir, `${sourceName}.drawio.md`);
+  const outputDir = createTempOutputDirectory(finalOutputDir);
+  const drawioDir = path.join(outputDir, "drawio");
+
+  try {
+    fs.mkdirSync(drawioDir, { recursive: true });
+
+    const intermediate = buildXlsxIntermediate(sourcePath);
+    const sheets = intermediate.sheets || [];
+    const drawioSvgFiles = sheetDrawioSvgFileNames(sheets);
+    const indexLines: string[] = [`# ${escapeMarkdownHeading(sourceName)}`, "", "## Draw.io Sheets", ""];
+
+    sheets.forEach((sheet: Dict, index: number) => {
+      const sheetName = String(sheet.name || `Sheet${index + 1}`);
+      const drawioSvgFileName = drawioSvgFiles[index];
+      const drawioSvgPath = path.join(drawioDir, drawioSvgFileName);
+      fs.writeFileSync(drawioSvgPath, makeDrawioSvgForSheet(sheet, index + 1), "utf8");
+      indexLines.push(`## ${escapeMarkdownHeading(sheetName)}`, "");
+      indexLines.push(`[${escapeMarkdownInline(sheetName)}](drawio/${encodeMarkdownLinkPath(drawioSvgFileName)})`, "");
+      indexLines.push(`![${escapeMarkdownInline(sheetName)}](drawio/${encodeMarkdownLinkPath(drawioSvgFileName)})`, "");
+    });
+
+    fs.writeFileSync(path.join(outputDir, `${sourceName}.drawio.md`), `${indexLines.join("\n")}\n`, "utf8");
+    replaceOutputPath(outputDir, finalOutputDir, "directory");
+    return finalIndexPath;
+  } catch (error) {
+    discardTempOutput(outputDir);
+    throw error;
+  }
+}
+
+function sanitizeFileName(value: string): string {
+  return value
+    .replace(/[\\/:*?"<>|]/g, "_")
+    .replace(/\s+$/g, "")
+    .replace(/^\.+$/g, "_")
+    .slice(0, 120);
+}
+
+function sheetDrawioSvgFileNames(sheets: Dict[]): string[] {
+  const used = new Set<string>();
+  return sheets.map((sheet, index) => {
+    const prefix = String(index + 1).padStart(2, "0");
+    const baseName = sanitizeFileName(String(sheet.name || `Sheet${index + 1}`)) || `Sheet${index + 1}`;
+    let fileName = `${prefix}_${baseName}.drawio.svg`;
+    let suffix = 2;
+    while (used.has(fileName)) {
+      fileName = `${prefix}_${baseName}_${suffix}.drawio.svg`;
+      suffix += 1;
+    }
+    used.add(fileName);
+    return fileName;
+  });
 }
 
 function emuToPx(value: unknown): number {
@@ -813,4 +875,171 @@ function makeDrawio(intermediate: Dict): string {
   });
   cells.push("</mxfile>");
   return cells.join("\n");
+}
+
+function makeDrawioForSheet(sheet: Dict, index: number): string {
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<mxfile host="app.diagrams.net">',
+    ...drawioDiagramXml(sheet, index),
+    "</mxfile>"
+  ].join("\n");
+}
+
+function makeDrawioSvgForSheet(sheet: Dict, index: number): string {
+  const drawioXml = makeDrawioForSheet(sheet, index).replace(/^<\?xml[^>]*>\n?/, "");
+  const size = sheetSvgSize(sheet);
+  const lines = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    `<svg xmlns="http://www.w3.org/2000/svg" width=${quoteAttr(String(size.width))} height=${quoteAttr(String(size.height))} viewBox=${quoteAttr(`0 0 ${size.width} ${size.height}`)} content=${quoteAttr(drawioXml)}>`
+  ];
+  lines.push("<defs><marker id=\"arrow\" markerWidth=\"10\" markerHeight=\"10\" refX=\"10\" refY=\"3\" orient=\"auto\" markerUnits=\"strokeWidth\"><path d=\"M0,0 L10,3 L0,6 Z\" fill=\"#000000\"/></marker></defs>");
+  lines.push(`<rect x="0" y="0" width=${quoteAttr(String(size.width))} height=${quoteAttr(String(size.height))} fill="#ffffff"/>`);
+  const tableCellRefs = appendSvgTableElements(lines, sheet);
+  appendSvgCellElements(lines, sheet, tableCellRefs);
+  appendSvgImageElements(lines, sheet);
+  appendSvgShapeElements(lines, sheet);
+  appendSvgEdgeElements(lines, sheet);
+  lines.push("</svg>");
+  return lines.join("\n");
+}
+
+function sheetSvgSize(sheet: Dict): { width: number; height: number } {
+  const styles = Object.fromEntries((sheet.styles || []).map((style: Dict) => [Number(style.style_id), style]));
+  const colWidths = colWidthMap(sheet);
+  const rowHeights = rowHeightMap(sheet);
+  const cellBounds = (sheet.cells || [])
+    .filter((cell: Dict) => !isEmptyCell(cell) || isTableCell(cell, styles))
+    .map((cell: Dict) => cellGeometry(cell, colWidths, rowHeights));
+  const bounds = [...cellBounds, ...drawingBounds(sheet)];
+  if (!bounds.length) {
+    return { width: 1200, height: 800 };
+  }
+  const width = Math.max(1200, Math.ceil(Math.max(...bounds.map((bound) => Number(bound.x || 0) + Number(bound.width || 0))) + SHEET_ORIGIN_X));
+  const height = Math.max(800, Math.ceil(Math.max(...bounds.map((bound) => Number(bound.y || 0) + Number(bound.height || 0))) + SHEET_ORIGIN_Y));
+  return { width, height };
+}
+
+function appendSvgTableElements(lines: string[], sheet: Dict): Set<string> {
+  const styles = Object.fromEntries((sheet.styles || []).map((style: Dict) => [Number(style.style_id), style]));
+  const colWidths = colWidthMap(sheet);
+  const rowHeights = rowHeightMap(sheet);
+  const tableCellRefs = new Set<string>();
+  const bounds = drawingBounds(sheet);
+  for (const component of findTableComponents(sheet.cells || [], styles, colWidths, rowHeights, bounds)) {
+    if (!component.length) {
+      continue;
+    }
+    const geometry = tableGeometry(component, colWidths, rowHeights);
+    const html = buildHtmlTable(component, styles, colWidths, rowHeights);
+    lines.push(`<foreignObject x=${quoteAttr(String(geometry.x))} y=${quoteAttr(String(geometry.y))} width=${quoteAttr(String(geometry.width))} height=${quoteAttr(String(geometry.height))}><div xmlns="http://www.w3.org/1999/xhtml" style="width:100%;height:100%">${html}</div></foreignObject>`);
+    for (const cell of component) {
+      tableCellRefs.add(String(cell.ref));
+    }
+  }
+  return tableCellRefs;
+}
+
+function appendSvgCellElements(lines: string[], sheet: Dict, tableCellRefs: Set<string>): void {
+  const styles = Object.fromEntries((sheet.styles || []).map((style: Dict) => [Number(style.style_id), style]));
+  const colWidths = colWidthMap(sheet);
+  const rowHeights = rowHeightMap(sheet);
+  for (const cell of sheet.cells || []) {
+    if (tableCellRefs.has(String(cell.ref)) || isEmptyCell(cell)) {
+      continue;
+    }
+    const geometry = cellGeometry(cell, colWidths, rowHeights);
+    lines.push(svgTextBox(geometry.x, geometry.y, geometry.width, geometry.height, cellText(cell), svgCellTextStyle(cell, styles)));
+  }
+}
+
+function appendSvgImageElements(lines: string[], sheet: Dict): void {
+  for (const image of sheet.drawings || []) {
+    if (image.kind !== "image") {
+      continue;
+    }
+    lines.push(`<image x=${quoteAttr(String(image.x || 0))} y=${quoteAttr(String(image.y || 0))} width=${quoteAttr(String(image.width || 120))} height=${quoteAttr(String(image.height || 80))} href=${quoteAttr(String(image.data_uri || ""))} preserveAspectRatio="none"/>`);
+  }
+}
+
+function appendSvgShapeElements(lines: string[], sheet: Dict): void {
+  for (const shape of sheet.drawings || []) {
+    if (shape.kind !== "vertex") {
+      continue;
+    }
+    const x = Number(shape.x || 0);
+    const y = Number(shape.y || 0);
+    const width = Number(shape.width || 120);
+    const height = Number(shape.height || 60);
+    const radius = shape.preset === "flowChartAlternateProcess" ? 8 : 0;
+    lines.push(`<rect x=${quoteAttr(String(x))} y=${quoteAttr(String(y))} width=${quoteAttr(String(width))} height=${quoteAttr(String(height))} rx=${quoteAttr(String(radius))} ry=${quoteAttr(String(radius))} fill=${quoteAttr(String(shape.fill || "#FFFFFF"))} stroke=${quoteAttr(String(shape.stroke || "#000000"))}/>`);
+    if (String(shape.text || "").trim()) {
+      lines.push(svgTextBox(x, y, width, height, String(shape.text || ""), "font-size:12px;text-align:center;align-items:center;justify-content:center;"));
+    }
+  }
+}
+
+function appendSvgEdgeElements(lines: string[], sheet: Dict): void {
+  const vertices = new Map<string, Dict>(
+    (sheet.drawings || [])
+      .filter((drawing: Dict) => drawing.kind === "vertex")
+      .map((drawing: Dict) => [String(drawing.id), drawing])
+  );
+  for (const edge of sheet.drawings || []) {
+    if (edge.kind !== "edge") {
+      continue;
+    }
+    const source = edge.sourceId ? vertices.get(String(edge.sourceId)) : undefined;
+    const target = edge.targetId ? vertices.get(String(edge.targetId)) : undefined;
+    const start = source
+      ? { x: Number(source.x || 0) + Number(source.width || 0) / 2, y: Number(source.y || 0) + Number(source.height || 0) / 2 }
+      : { x: Number(edge.x || 0), y: Number(edge.y || 0) };
+    const end = target
+      ? { x: Number(target.x || 0) + Number(target.width || 0) / 2, y: Number(target.y || 0) + Number(target.height || 0) / 2 }
+      : { x: Number(edge.x || 0) + Number(edge.width || 0), y: Number(edge.y || 0) + Number(edge.height || 0) };
+    lines.push(`<line x1=${quoteAttr(String(round(start.x)))} y1=${quoteAttr(String(round(start.y)))} x2=${quoteAttr(String(round(end.x)))} y2=${quoteAttr(String(round(end.y)))} stroke=${quoteAttr(String(edge.stroke || "#000000"))} stroke-width="2" marker-end="url(#arrow)"/>`);
+  }
+}
+
+function svgCellTextStyle(cell: Dict, styles: Record<number, Dict>): string {
+  const style = styles[Number(cell.style_id || 0)] || {};
+  const font = style.font || {};
+  const color = font.color || "#000000";
+  const weight = font.bold ? "font-weight:700;" : "";
+  const italic = font.italic ? "font-style:italic;" : "";
+  return `font-size:11px;color:${color};${weight}${italic}`;
+}
+
+function svgTextBox(x: number, y: number, width: number, height: number, text: string, style: string): string {
+  const boxStyle = [
+    "width:100%",
+    "height:100%",
+    "box-sizing:border-box",
+    "display:flex",
+    "padding:2px",
+    "overflow:hidden",
+    "white-space:pre-wrap",
+    "font-family:Arial,sans-serif",
+    style
+  ].join(";");
+  return `<foreignObject x=${quoteAttr(String(x))} y=${quoteAttr(String(y))} width=${quoteAttr(String(width || 1))} height=${quoteAttr(String(height || 1))}><div xmlns="http://www.w3.org/1999/xhtml" style=${quoteAttr(boxStyle)}>${textToHtml(text)}</div></foreignObject>`;
+}
+
+function textToHtml(text: string): string {
+  return xmlEscape(text).replace(/\r?\n/g, "<br/>");
+}
+
+function escapeMarkdownInline(value: string): string {
+  return value.replace(/\\/g, "\\\\").replace(/\]/g, "\\]");
+}
+
+function escapeMarkdownHeading(value: string): string {
+  return value.replace(/\\/g, "\\\\").replace(/^#+\s*/, "");
+}
+
+function encodeMarkdownLinkPath(value: string): string {
+  return value
+    .split("/")
+    .map((part) => encodeURIComponent(part).replace(/%20/g, "%20"))
+    .join("/");
 }

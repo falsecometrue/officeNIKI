@@ -2,7 +2,8 @@
 
 ## 1. 概要
 
-本機能は、Excel `.xlsx` ファイルを解析し、Draw.io / diagrams.net で確認・補正可能な `.drawio` XML へ変換する。
+本機能は、Excel `.xlsx` ファイルを解析し、Draw.io / diagrams.net で確認・補正可能な `.drawio` XMLへ変換する。
+Excelファイルの右クリックメニューでは、既存のDraw.io変換に加えて、シート単位に分割するDraw.io split変換を選択できる。
 
 変換処理では、Excelの解析結果を内部データ構造として保持し、その内容からDraw.io XMLを生成する。
 内部データは処理上の一時情報であり、通常はファイルとして出力しない。
@@ -11,6 +12,8 @@
 Excel .xlsx
   → 内部変換データ
   → Draw.io XML
+    ├─ Draw.io: 単一 .drawio
+    └─ Draw.io split: Draw.ioシートリンクMarkdown + 表示・編集用 .drawio.svg
 ```
 
 ## 2. 変換表
@@ -20,8 +23,9 @@ Excel .xlsx
 | Excel解析方式  | `.xlsx` を zip / Open XML として直接解析する                                                                              |
 | HTML経由変換   | 採用しない。図形・座標・画像の再現が不安定なため                                                                            |
 | 内部変換データ | JSON相当の構造                                                                                                              |
-| Draw.io出力    | `mxfile` XML                                                                                                              |
-| シート         | Excelの各シートをDraw.ioの各diagramページに変換する                                                                         |
+| 出力構成       | Draw.io: 単一 `.drawio`<br />Draw.io split: Draw.ioシートリンクMarkdown + 表示・編集用 `.drawio.svg`                     |
+| Draw.io出力    | Draw.io: 1つの `mxfile` XML<br />Draw.io split: シート別の `mxfile` XMLと表示用SVG                                        |
+| シート         | Draw.io: Excelの各シートを1ファイル内の各diagramページに変換する<br />Draw.io split: Excelの各シートを個別ファイルに変換する |
 | 表             | HTML tableラベル方式を基本とする                                                                                            |
 | 通常セル       | 値またはスタイルがあるセルのみ変換対象                                                                                      |
 | 空白セル       | 値もスタイルもない通常セルは出力しない                                                                                      |
@@ -64,15 +68,50 @@ Excel .xlsx
 | 入力          | 内容                  |
 | ------------- | --------------------- |
 | Excelファイル | `.xlsx`             |
-| 出力先        | Draw.io XMLの出力パス |
+| 出力先        | 選択した変換モードに応じた出力ファイルまたは出力フォルダ |
+
+Excelファイルの右クリックメニューでは、以下の4パターンを選択できる。
+
+| メニュー | 対象機能 | 内容 |
+|---|---|---|
+| Draw.io | F01 | 既存の単一 `.drawio` 出力 |
+| Draw.io split | F01 | Draw.ioシートリンクMarkdown + 表示・編集用 `.drawio.svg` 出力 |
+| Markdown | F03 | 既存のMarkdown出力 |
+| Markdown split | F03 | シート単位でコンテキストを分割したMarkdown出力 |
 
 ### 4.2 出力
 
-| 出力        | 内容                        |
-| ----------- | --------------------------- |
-| Draw.io XML | diagrams.netで開くためのXML |
+Draw.io通常変換では、入力Excelファイルと同一フォルダに単一 `.drawio` ファイルを出力する。
 
-Draw.io XMLの拡張子は `.drawio` または `.dio.xml` を想定する。
+```text
+入力:
+  /path/to/sample.xlsx
+
+出力:
+  /path/to/sample.drawio
+```
+
+Draw.io split変換では、入力Excelファイルと同一フォルダに、入力ファイル名へ `_drawio_split` を付与したフォルダを作成する。
+
+```text
+入力:
+  /path/to/sample.xlsx
+
+出力:
+  /path/to/sample_drawio_split/sample.drawio.md
+  /path/to/sample_drawio_split/drawio/01_シート名.drawio.svg
+  /path/to/sample_drawio_split/drawio/02_別シート.drawio.svg
+```
+
+| 出力 | 内容 |
+|---|---|
+| 単一 `.drawio` | 既存のDraw.io変換出力。1ファイル内に各シートのdiagramページを持つ |
+| Draw.ioシートリンクMarkdown | Draw.io split用のブック全体目次。各シートの `.drawio.svg` ファイルへのリンクと画像埋め込みを持つ |
+| 個別シート `.drawio.svg` | Draw.io split用のシート別ファイル。Markdown上で画像として表示でき、Draw.io編集データを `content` 属性に保持する |
+
+Draw.io通常変換の拡張子は `.drawio` を標準とする。
+Draw.io splitの個別シートファイルの拡張子は `.drawio.svg` を標準とする。
+split出力の個別シートファイル名はシート順を2桁連番で付与し、シート名部分はファイル名として利用できる文字へ正規化する。
 
 ## 5. 全体処理フロー
 
@@ -80,8 +119,8 @@ Draw.io XMLの拡張子は `.drawio` または `.dio.xml` を想定する。
 flowchart TD
     subgraph User[ユーザー]
         U1[画面上で対象Excelファイルを右クリック]
-        U2[変換メニューからExcel→Draw.io変換を選択]
-        U3[出力されたDraw.io XMLを確認]
+        U2[変換メニューからDraw.ioまたはDraw.io splitを選択]
+        U3[出力されたDraw.io変換結果を確認]
     end
 
     subgraph Extension[拡張機能]
@@ -94,8 +133,10 @@ flowchart TD
         E7[worksheetのrelsからdrawing参照を取得]
         E8[drawing XMLから図形・矢印・画像・アンカーを取得]
         E9[解析結果を内部変換データとして組み立てる]
-        E10[内部変換データからDraw.io XMLを生成]
-        E11[入力Excelファイルと同一フォルダにDraw.io XMLを出力]
+        E10{変換モードを判定}
+        E11[単一Draw.io XMLを生成]
+        E12[表示・編集用.drawio.svgとシートリンクMarkdownを生成]
+        E13[選択モードの出力先へ書き込む]
     end
 
     U1 --> U2
@@ -109,8 +150,11 @@ flowchart TD
     E7 --> E8
     E8 --> E9
     E9 --> E10
-    E10 --> E11
-    E11 --> U3
+    E10 -->|Draw.io| E11
+    E10 -->|Draw.io split| E12
+    E11 --> E13
+    E12 --> E13
+    E13 --> U3
 ```
 
 ## 6. Open XML解析
@@ -357,7 +401,32 @@ Excelの文字列セルは、多くの場合 `sharedStrings.xml` のインデッ
 
 ### 8.1 mxfile構造
 
-Excelの各シートをDraw.ioのdiagramページに変換する。
+Draw.io通常変換では、Excelの各シートを1つの `.drawio` ファイル内の `diagram` ページに変換する。
+1つの `mxfile` に複数の `diagram` を持つ。
+
+```xml
+<mxfile host="app.diagrams.net">
+  <diagram id="POC-1" name="シート1">
+    <mxGraphModel>
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="POC-2" name="シート2">
+    <mxGraphModel>
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
+```
+
+Draw.io split変換では、Excelの各シートを個別の `.drawio.svg` ファイルに変換する。
+各 `.drawio.svg` ファイルは表示用SVGとして描画でき、`content` 属性に1つの `mxfile` と1つの `diagram` を持つDraw.io編集データを保持する。
 
 ```xml
 <mxfile host="app.diagrams.net">
@@ -371,6 +440,30 @@ Excelの各シートをDraw.ioのdiagramページに変換する。
   </diagram>
 </mxfile>
 ```
+
+Draw.io splitのシートリンクMarkdownは、ブック全体の入口として個別シート `.drawio.svg` への相対リンクと画像埋め込みを出力する。
+
+```md
+# sample
+
+## シート1
+
+[シート1](drawio/01_シート1.drawio.svg)
+
+![シート1](drawio/01_シート1.drawio.svg)
+
+## シート2
+
+[シート2](drawio/02_シート2.drawio.svg)
+
+![シート2](drawio/02_シート2.drawio.svg)
+```
+
+Draw.io splitの採用理由:
+
+- AIやレビュー時に1シート単位でコンテキストを扱える。
+- シート追加・変更時の差分が対象シートの `.drawio.svg` に閉じやすい。
+- 大きなExcelブックでも単一Draw.ioファイルの肥大化を避けられる。
 
 ### 8.2 シート名
 
