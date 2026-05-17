@@ -124,18 +124,18 @@ sample/
     slide002.drawio.svg
 ```
 
-The generated Marp Markdown references `.drawio.svg` files directly:
+The generated Marp Markdown uses each slide-level `.drawio.svg` as the background image.
+Marketplace does not allow README image references to SVG files, so this README shows the generated paths as plain text instead of Markdown image syntax:
 
-```md
----
-marp: true
----
+```text
+Marp front matter:
+  marp: true
 
-![bg contain](slide/slide001.drawio.svg)
+Slide 1 background:
+  slide/slide001.drawio.svg
 
----
-
-![bg contain](slide/slide002.drawio.svg)
+Slide 2 background:
+  slide/slide002.drawio.svg
 ```
 
 ## Conversion Notes

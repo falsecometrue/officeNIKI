@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="420" viewBox="0 0 960 420" content="&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&gt;
+&lt;mxfile host=&quot;app.diagrams.net&quot;&gt;
+  &lt;diagram id=&quot;target-conversion&quot; name=&quot;目指す変換結果&quot;&gt;
+    &lt;mxGraphModel dx=&quot;960&quot; dy=&quot;420&quot; grid=&quot;1&quot; gridSize=&quot;10&quot; guides=&quot;1&quot; tooltips=&quot;1&quot; connect=&quot;1&quot; arrows=&quot;1&quot; fold=&quot;1&quot; page=&quot;1&quot; pageScale=&quot;1&quot; pageWidth=&quot;960&quot; pageHeight=&quot;420&quot;&gt;
+      &lt;root&gt;
+        &lt;mxCell id=&quot;0&quot;/&gt;
+        &lt;mxCell id=&quot;1&quot; parent=&quot;0&quot;/&gt;
+        &lt;mxCell id=&quot;human&quot; value=&quot;人間が扱いやすい&quot; style=&quot;ellipse;whiteSpace=wrap;html=1;fillColor=#bfdbfe;fillOpacity=72;strokeColor=#0f172a;strokeWidth=3;fontSize=28;fontStyle=1;&quot; vertex=&quot;1&quot; parent=&quot;1&quot;&gt;
+          &lt;mxGeometry x=&quot;90&quot; y=&quot;55&quot; width=&quot;430&quot; height=&quot;310&quot; as=&quot;geometry&quot;/&gt;
+        &lt;/mxCell&gt;
+        &lt;mxCell id=&quot;ai&quot; value=&quot;AIが扱いやすい&quot; style=&quot;ellipse;whiteSpace=wrap;html=1;fillColor=#bfdbfe;fillOpacity=72;strokeColor=#0f172a;strokeWidth=3;fontSize=28;fontStyle=1;&quot; vertex=&quot;1&quot; parent=&quot;1&quot;&gt;
+          &lt;mxGeometry x=&quot;440&quot; y=&quot;55&quot; width=&quot;430&quot; height=&quot;310&quot; as=&quot;geometry&quot;/&gt;
+        &lt;/mxCell&gt;
+        &lt;mxCell id=&quot;overlap&quot; value=&quot;ちょうどいい&amp;lt;br&amp;gt;変換結果&quot; style=&quot;rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=none;fontSize=24;fontStyle=1;fontColor=#1e40af;&quot; vertex=&quot;1&quot; parent=&quot;1&quot;&gt;
+          &lt;mxGeometry x=&quot;400&quot; y=&quot;180&quot; width=&quot;160&quot; height=&quot;70&quot; as=&quot;geometry&quot;/&gt;
+        &lt;/mxCell&gt;
+      &lt;/root&gt;
+    &lt;/mxGraphModel&gt;
+  &lt;/diagram&gt;
+&lt;/mxfile&gt;">
+  <rect x="0" y="0" width="960" height="420" fill="#f7fafc"/>
+  <circle cx="305" cy="210" r="180" fill="#bfdbfe" fill-opacity="0.72" stroke="#0f172a" stroke-width="3"/>
+  <circle cx="655" cy="210" r="180" fill="#bfdbfe" fill-opacity="0.72" stroke="#0f172a" stroke-width="3"/>
+  <text x="305" y="218" text-anchor="middle" font-family="Hiragino Sans, Yu Gothic, Meiryo, sans-serif" font-size="32" font-weight="700" fill="#0f172a">人間が扱いやすい</text>
+  <text x="655" y="218" text-anchor="middle" font-family="Hiragino Sans, Yu Gothic, Meiryo, sans-serif" font-size="32" font-weight="700" fill="#0f172a">AIが扱いやすい</text>
+  <text x="480" y="198" text-anchor="middle" font-family="Hiragino Sans, Yu Gothic, Meiryo, sans-serif" font-size="24" font-weight="700" fill="#1e40af">ちょうどいい</text>
+  <text x="480" y="230" text-anchor="middle" font-family="Hiragino Sans, Yu Gothic, Meiryo, sans-serif" font-size="24" font-weight="700" fill="#1e40af">変換結果</text>
+</svg>
