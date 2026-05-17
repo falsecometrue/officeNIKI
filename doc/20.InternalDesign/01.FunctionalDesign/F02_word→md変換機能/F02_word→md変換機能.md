@@ -1,8 +1,13 @@
-# F02 Word→Markdown変換機能 機能設計書
+# F02 Word変換機能 機能設計書
 
 ## 1. 概要
 
-本機能は、Word `.docx` ファイルを解析し、AIと人間が読みやすいMarkdownへ変換する。
+本機能は、Word `.docx` ファイルを解析し、右クリックメニューから選択した形式へ変換する。
+
+- `drowio`: Word文書全体を1件のDraw.io相当形式に変換して1ファイル出力する。
+- `drowio split`: Word文書をページ単位で分割し、複数のDraw.io相当ファイルを出力する。
+- `md`: Word文書全体を1件のMarkdownに変換して1ファイル出力する。
+- `md split`: Word文書をページ単位で分割し、複数のMarkdownファイルを出力する。
 
 変換処理では、Wordの解析結果を内部データ構造として保持し、その内容からMarkdownを生成する。
 内部データは処理上の一時情報であり、通常はファイルとして出力しない。
@@ -10,11 +15,12 @@
 変換結果は、まずAIが文書構造、意味、表、チャート内容を理解しやすいことを優先する。
 次に、人間がMarkdownとして視認、編集しやすいことを優先する。
 Wordの見た目を完全再現することは目的とせず、意味を落とさない範囲でHTML混在Markdownを採用する。
+Draw.io相当形式では、表示可能な `.drawio.svg` にDraw.io XMLを埋め込み、リンク表示とDraw.io編集の両方に使える形式とする。
 
 ```text
 Word .docx
   → 内部変換データ
-  → Markdown
+  → Draw.io SVG / Markdown
 ```
 
 ## 2. 変換表
@@ -23,9 +29,11 @@ Word .docx
 |---|---|
 | Word解析方式 | `.docx` を zip / Open XML として直接解析する |
 | 内部変換データ | JSON相当の構造 |
+| Draw.io出力 | `.drawio.svg` |
 | Markdown出力 | `.md` |
 | 画面入力 | 画面上で対象Wordファイルを右クリックし、変換対象として選択する |
-| 出力先 | 入力Wordファイルと同一フォルダに入力Wordファイル名のフォルダを作成し、その配下へ出力する |
+| 出力先 | 入力Wordファイルと同一フォルダへ、選択モードごとのファイルまたはフォルダを出力する |
+| ページ分割 | Open XML上の `w:br w:type="page"` または `w:lastRenderedPageBreak` を境界にする。境界が無い場合は1ページとして扱う |
 | 見出し | Markdown見出しへ変換する |
 | 段落 | Markdown本文へ変換する。文字装飾、文字色、文字サイズ、配置はHTML混在Markdownで補足する |
 | 箇条書き | `numbering.xml` を解析し、Markdown listへ変換する |
@@ -78,17 +86,22 @@ Word .docx
 | 出力 | 内容 |
 |---|---|
 | Markdown | 変換後の本文 |
+| Draw.io SVG | 変換後のDraw.io相当ファイル |
+| ページリンクMarkdown | split変換時に各ページ出力へのリンクと表示をまとめるMarkdown |
 | resourceフォルダ | Markdownから参照する画像ファイル |
-| 出力先 | 入力Wordファイルと同一フォルダに作成した入力Wordファイル名フォルダ |
+| 出力先 | 入力Wordファイルと同一フォルダ |
 
 出力ファイル名は入力Wordファイル名を基準にする。
 
 例:
 
-| 入力 | 出力 |
-|---|---|
-| `/path/to/レポート.docx` | `/path/to/レポート/レポート.md` |
-| `/path/to/レポート.docx` 内の画像 | `/path/to/レポート/レポートresource/image1.png` |
+| 変換 | 入力 | 出力 |
+|---|---|---|
+| drowio | `/path/to/レポート.docx` | `/path/to/レポート.drawio.svg` |
+| drowio split | `/path/to/レポート.docx` | `/path/to/レポート_drawio_split/レポート.drawio.md`、`/path/to/レポート_drawio_split/drawio/page001.drawio.svg` |
+| md | `/path/to/レポート.docx` | `/path/to/レポート/レポート.md` |
+| md | `/path/to/レポート.docx` 内の画像 | `/path/to/レポート/レポートresource/image1.png` |
+| md split | `/path/to/レポート.docx` | `/path/to/レポート_md_split/レポート.md`、`/path/to/レポート_md_split/pages/page001.md` |
 
 ## 5. 全体処理フロー
 
@@ -96,8 +109,8 @@ Word .docx
 flowchart TD
     subgraph User[ユーザー]
         U1[画面上で対象Wordファイルを右クリック]
-        U2[変換メニューからWord→Markdown変換を選択]
-        U3[出力されたMarkdownを確認]
+        U2[変換メニューから4パターンのいずれかを選択]
+        U3[出力されたDraw.io SVGまたはMarkdownを確認]
     end
 
     subgraph Extension[拡張機能]
@@ -110,8 +123,11 @@ flowchart TD
         E7[段落・見出し・表・画像・図形・チャート候補を解析]
         E8[解析結果を内部変換データとして組み立てる]
         E9[画像をresourceフォルダへ出力]
-        E10[内部変換データからMarkdownを生成]
-        E11[入力Wordファイル名フォルダにMarkdownを出力]
+        E10{選択モード}
+        E11[単一Draw.io SVGを出力]
+        E12[ページ別Draw.io SVGとリンクMarkdownを出力]
+        E13[単一Markdownを出力]
+        E14[ページ別MarkdownとリンクMarkdownを出力]
     end
 
     U1 --> U2
@@ -126,7 +142,13 @@ flowchart TD
     E8 --> E9
     E9 --> E10
     E10 --> E11
+    E10 --> E12
+    E10 --> E13
+    E10 --> E14
     E11 --> U3
+    E12 --> U3
+    E13 --> U3
+    E14 --> U3
 ```
 
 ## 6. Open XML解析

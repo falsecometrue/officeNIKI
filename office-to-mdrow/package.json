@@ -23,7 +23,10 @@
     "onCommand:officeToMdrow.convertExcelToDrawioSplit",
     "onCommand:officeToMdrow.convertExcelToMarkdown",
     "onCommand:officeToMdrow.convertExcelToMarkdownSplit",
+    "onCommand:officeToMdrow.convertWordToDrawio",
+    "onCommand:officeToMdrow.convertWordToDrawioSplit",
     "onCommand:officeToMdrow.convertWordToMarkdown",
+    "onCommand:officeToMdrow.convertWordToMarkdownSplit",
     "onCommand:officeToMdrow.convertPowerPointToMarp",
     "onCommand:officeToMdrow.convertOfficeFile"
   ],
@@ -53,8 +56,20 @@
         "title": "【office to mdraw】 Convert Excel to Markdown split"
       },
       {
+        "command": "officeToMdrow.convertWordToDrawio",
+        "title": "【office to mdraw】 Convert Word to Draw.io"
+      },
+      {
+        "command": "officeToMdrow.convertWordToDrawioSplit",
+        "title": "【office to mdraw】 Convert Word to Draw.io split"
+      },
+      {
         "command": "officeToMdrow.convertWordToMarkdown",
         "title": "【office to mdraw】 Convert Word to Markdown"
+      },
+      {
+        "command": "officeToMdrow.convertWordToMarkdownSplit",
+        "title": "【office to mdraw】 Convert Word to Markdown split"
       },
       {
         "command": "officeToMdrow.convertPowerPointToMarp",
@@ -88,14 +103,29 @@
           "group": "navigation@53"
         },
         {
-          "command": "officeToMdrow.convertWordToMarkdown",
+          "command": "officeToMdrow.convertWordToDrawio",
           "when": "resourceExtname == .docx",
           "group": "navigation@54"
         },
         {
+          "command": "officeToMdrow.convertWordToDrawioSplit",
+          "when": "resourceExtname == .docx",
+          "group": "navigation@55"
+        },
+        {
+          "command": "officeToMdrow.convertWordToMarkdown",
+          "when": "resourceExtname == .docx",
+          "group": "navigation@56"
+        },
+        {
+          "command": "officeToMdrow.convertWordToMarkdownSplit",
+          "when": "resourceExtname == .docx",
+          "group": "navigation@57"
+        },
+        {
           "command": "officeToMdrow.convertPowerPointToMarp",
           "when": "resourceExtname == .pptx",
-          "group": "navigation@55"
+          "group": "navigation@58"
         }
       ]
     }

@@ -11,12 +11,14 @@ import {
   hasEntry,
   isExternalRelationshipTarget,
   openOfficeZip,
+  quoteAttr,
   readImage,
   readXml,
   replaceOutputPath,
   resolvePackagePath,
   sanitizeMermaidText,
   textContent,
+  writeFileAtomically,
   XmlNode
 } from "./shared";
 
@@ -39,6 +41,10 @@ type Context = {
 
 type Drawing = Record<string, any>;
 type Block = Record<string, any>;
+type WordPage = {
+  number: number;
+  blocks: Block[];
+};
 type StyleInfo = {
   run?: Record<string, any>;
   paragraph?: Record<string, any>;
@@ -63,6 +69,100 @@ export async function convertDocxToMarkdown(sourcePath: string): Promise<string>
     fs.writeFileSync(markdownPath, buildMarkdown(intermediate), "utf8");
     replaceOutputPath(outputDir, finalOutputDir, "directory");
     return finalMarkdownPath;
+  } catch (error) {
+    discardTempOutput(outputDir);
+    throw error;
+  }
+}
+
+export async function convertDocxToMarkdownSplit(sourcePath: string): Promise<string> {
+  const sourceName = path.parse(sourcePath).name;
+  const finalOutputDir = path.join(path.dirname(sourcePath), `${sourceName}_md_split`);
+  const finalIndexPath = path.join(finalOutputDir, `${sourceName}.md`);
+  const outputDir = createTempOutputDirectory(finalOutputDir);
+  const pagesDir = path.join(outputDir, "pages");
+
+  try {
+    fs.mkdirSync(pagesDir, { recursive: true });
+    const intermediate = parseDocx(sourcePath, outputDir);
+    const pages = pagesFromIntermediate(intermediate);
+    const pageFiles = pages.map((page) => pageMarkdownFileName(page.number));
+    const indexLines: string[] = [`# ${escapeMarkdownHeading(sourceName)}`, "", "## Pages", ""];
+
+    pages.forEach((page, index) => {
+      const pageTitle = `Page ${String(page.number).padStart(3, "0")}`;
+      const pageMarkdown = buildMarkdownForBlocks(intermediate, page.blocks, "../").trimEnd();
+      fs.writeFileSync(
+        path.join(pagesDir, pageFiles[index]),
+        `# ${pageTitle}\n\n${pageMarkdown ? `${pageMarkdown}\n` : ""}`,
+        "utf8"
+      );
+      indexLines.push(`- [${pageTitle}](pages/${encodeMarkdownLinkPath(pageFiles[index])})`);
+    });
+
+    fs.writeFileSync(path.join(outputDir, `${sourceName}.md`), `${indexLines.join("\n")}\n`, "utf8");
+    replaceOutputPath(outputDir, finalOutputDir, "directory");
+    return finalIndexPath;
+  } catch (error) {
+    discardTempOutput(outputDir);
+    throw error;
+  }
+}
+
+export async function convertDocxToDrawio(sourcePath: string): Promise<string> {
+  const sourceName = path.parse(sourcePath).name;
+  const finalDrawioPath = path.join(path.dirname(sourcePath), `${sourceName}.drawio.svg`);
+  const outputDir = createTempOutputDirectory(path.join(path.dirname(sourcePath), `${sourceName}_drawio_work`));
+
+  try {
+    const intermediate = parseDocx(sourcePath, outputDir);
+    const page: WordPage = {
+      number: 1,
+      blocks: asArray<Block>(intermediate.blocks)
+    };
+    writeFileAtomically(
+      finalDrawioPath,
+      makeDocxDrawioSvg(page, sourceName, outputDir),
+      "utf8"
+    );
+    discardTempOutput(outputDir);
+    return finalDrawioPath;
+  } catch (error) {
+    discardTempOutput(outputDir);
+    throw error;
+  }
+}
+
+export async function convertDocxToDrawioSplit(sourcePath: string): Promise<string> {
+  const sourceName = path.parse(sourcePath).name;
+  const finalOutputDir = path.join(path.dirname(sourcePath), `${sourceName}_drawio_split`);
+  const finalIndexPath = path.join(finalOutputDir, `${sourceName}.drawio.md`);
+  const outputDir = createTempOutputDirectory(finalOutputDir);
+  const drawioDir = path.join(outputDir, "drawio");
+
+  try {
+    fs.mkdirSync(drawioDir, { recursive: true });
+    const intermediate = parseDocx(sourcePath, outputDir);
+    const pages = pagesFromIntermediate(intermediate);
+    const pageFiles = pages.map((page) => pageDrawioSvgFileName(page.number));
+    const indexLines: string[] = [`# ${escapeMarkdownHeading(sourceName)}`, "", "## Draw.io Pages", ""];
+
+    pages.forEach((page, index) => {
+      const pageTitle = `Page ${String(page.number).padStart(3, "0")}`;
+      fs.writeFileSync(
+        path.join(drawioDir, pageFiles[index]),
+        makeDocxDrawioSvg(page, `${sourceName} ${pageTitle}`, outputDir),
+        "utf8"
+      );
+      indexLines.push(`## ${pageTitle}`, "");
+      indexLines.push(`[${pageTitle}](drawio/${encodeMarkdownLinkPath(pageFiles[index])})`, "");
+      indexLines.push(`![${pageTitle}](drawio/${encodeMarkdownLinkPath(pageFiles[index])})`, "");
+    });
+
+    fs.rmSync(path.join(outputDir, `${sourceName}resource`), { recursive: true, force: true });
+    fs.writeFileSync(path.join(outputDir, `${sourceName}.drawio.md`), `${indexLines.join("\n")}\n`, "utf8");
+    replaceOutputPath(outputDir, finalOutputDir, "directory");
+    return finalIndexPath;
   } catch (error) {
     discardTempOutput(outputDir);
     throw error;
@@ -529,6 +629,52 @@ function parseTable(table: XmlNode): Block {
   return { type: "table", rows };
 }
 
+function isPageBreakEntry(key: string, value: unknown): boolean {
+  if (key === "lastRenderedPageBreak") {
+    return true;
+  }
+  if (key !== "br") {
+    return false;
+  }
+  return asArray<any>(value).some((node) => String(node?.type || "") === "page");
+}
+
+function pageBreakCount(node: unknown): number {
+  if (!node || typeof node !== "object") {
+    return 0;
+  }
+
+  let count = 0;
+  for (const [key, value] of childEntries(node)) {
+    if (key === "lastRenderedPageBreak") {
+      count += asArray<any>(value).length;
+    } else if (key === "br") {
+      count += asArray<any>(value).filter((entry) => String(entry?.type || "") === "page").length;
+    }
+    for (const child of asArray<any>(value)) {
+      count += pageBreakCount(child);
+    }
+  }
+  return count;
+}
+
+function paragraphStartsWithPageBreak(paragraph: XmlNode): boolean {
+  for (const run of asArray<any>(paragraph.r)) {
+    for (const [key, value] of childEntries(run)) {
+      if (key === "rPr") {
+        continue;
+      }
+      if (isPageBreakEntry(key, value)) {
+        return true;
+      }
+      if (textContent(value).trim()) {
+        return false;
+      }
+    }
+  }
+  return false;
+}
+
 function parseDocx(sourceDocx: string, outputDir: string): Record<string, any> {
   const resourceDir = path.join(outputDir, `${path.parse(sourceDocx).name}resource`);
   fs.mkdirSync(resourceDir, { recursive: true });
@@ -554,11 +700,17 @@ function parseDocx(sourceDocx: string, outputDir: string): Record<string, any> {
   const shapes: Drawing[] = [];
   const charts: Drawing[] = [];
   let index = 0;
+  let pageIndex = 1;
 
   const appendBlocks = (container: XmlNode) => {
     for (const [key, value] of childEntries(container)) {
       for (const child of asArray<any>(value)) {
         if (key === "p") {
+          const breakCount = pageBreakCount(child);
+          const startsWithPageBreak = paragraphStartsWithPageBreak(child);
+          if (startsWithPageBreak) {
+            pageIndex += Math.max(breakCount, 1);
+          }
           const drawings: Drawing[] = [];
           for (const drawing of findAll(child, "drawing")) {
             drawings.push(...parseDrawing(drawing, ctx, zip));
@@ -575,6 +727,7 @@ function parseDocx(sourceDocx: string, outputDir: string): Record<string, any> {
           blocks.push({
             type: "paragraph",
             index,
+            page_index: pageIndex,
             style: paragraphStyle(child),
             text: directParagraphText(child),
             runs: parseRuns(child, ctx.styles),
@@ -582,10 +735,16 @@ function parseDocx(sourceDocx: string, outputDir: string): Record<string, any> {
             numbering: paragraphNumbering(child, ctx.numbering),
             drawings
           });
+          if (!startsWithPageBreak) {
+            pageIndex += breakCount;
+          }
         } else if (key === "tbl") {
+          const breakCount = pageBreakCount(child);
           const table = parseTable(child);
           table.index = index;
+          table.page_index = pageIndex;
           blocks.push(table);
+          pageIndex += breakCount;
         } else if (child && typeof child === "object") {
           appendBlocks(child);
         }
@@ -812,4 +971,376 @@ function buildMarkdown(intermediate: Record<string, any>): string {
     }
   }
   return `${chunks.join("\n\n").trimEnd()}\n`;
+}
+
+function buildMarkdownForBlocks(intermediate: Record<string, any>, blocks: Block[], resourcePathPrefix = ""): string {
+  const clonedBlocks = cloneBlocks(blocks);
+  if (resourcePathPrefix) {
+    clonedBlocks.forEach((block) => prefixResourcePaths(block, resourcePathPrefix));
+  }
+  return buildMarkdown({
+    ...intermediate,
+    blocks: clonedBlocks
+  });
+}
+
+function cloneBlocks(blocks: Block[]): Block[] {
+  return JSON.parse(JSON.stringify(blocks)) as Block[];
+}
+
+function prefixResourcePaths(block: Block, prefix: string): void {
+  for (const drawing of asArray<Record<string, any>>(block.drawings)) {
+    const resource = drawing.resource;
+    if (drawing.type === "image" && resource?.path) {
+      resource.path = `${prefix}${String(resource.path)}`;
+    }
+  }
+}
+
+function pagesFromIntermediate(intermediate: Record<string, any>): WordPage[] {
+  const grouped = new Map<number, Block[]>();
+  for (const block of asArray<Block>(intermediate.blocks)) {
+    const pageNumber = Math.max(1, Number(block.page_index || 1) || 1);
+    const blocks = grouped.get(pageNumber) || [];
+    blocks.push(block);
+    grouped.set(pageNumber, blocks);
+  }
+  if (!grouped.size) {
+    return [{ number: 1, blocks: [] }];
+  }
+  return [...grouped.entries()]
+    .sort(([left], [right]) => left - right)
+    .map(([number, blocks]) => ({ number, blocks }));
+}
+
+function pageMarkdownFileName(pageNumber: number): string {
+  return `page${String(pageNumber).padStart(3, "0")}.md`;
+}
+
+function pageDrawioSvgFileName(pageNumber: number): string {
+  return `page${String(pageNumber).padStart(3, "0")}.drawio.svg`;
+}
+
+function escapeMarkdownInline(value: string): string {
+  return value.replace(/\\/g, "\\\\").replace(/\]/g, "\\]");
+}
+
+function escapeMarkdownHeading(value: string): string {
+  return value.replace(/\\/g, "\\\\").replace(/^#+\s*/, "");
+}
+
+function encodeMarkdownLinkPath(value: string): string {
+  return value
+    .split("/")
+    .map((part) => encodeURIComponent(part).replace(/%20/g, "%20"))
+    .join("/");
+}
+
+type WordDrawioItem = {
+  id: string;
+  kind: "text" | "table" | "image" | "note";
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  value: string;
+  fontSize?: number;
+  bold?: boolean;
+  imageDataUri?: string;
+};
+
+function makeDocxDrawioSvg(page: WordPage, title: string, outputDir: string): string {
+  const items = layoutWordPageItems(page, outputDir);
+  const width = 960;
+  const height = Math.max(540, ...items.map((item) => item.y + item.height + 40));
+  const drawioXml = makeDocxDrawioXml(items, title, width, height);
+  const lines = [
+    `<svg xmlns="http://www.w3.org/2000/svg" width=${quoteAttr(String(width))} height=${quoteAttr(String(height))} viewBox=${quoteAttr(`0 0 ${width} ${height}`)} content=${quoteAttr(drawioXml)}>`
+  ];
+  lines.push(`<rect x="0" y="0" width=${quoteAttr(String(width))} height=${quoteAttr(String(height))} fill="#ffffff"/>`);
+  lines.push(...items.map(renderWordSvgItem));
+  lines.push("</svg>");
+  return `${lines.join("\n")}\n`;
+}
+
+function layoutWordPageItems(page: WordPage, outputDir: string): WordDrawioItem[] {
+  const items: WordDrawioItem[] = [];
+  let y = 40;
+  const x = 48;
+  const width = 864;
+
+  for (const block of page.blocks) {
+    if (block.type === "table") {
+      const rows = asArray<string[]>(block.rows);
+      const height = Math.max(72, rows.length * 34 + 16);
+      items.push({
+        id: `page-${page.number}-block-${block.index || items.length}-table`,
+        kind: "table",
+        x,
+        y,
+        width,
+        height,
+        value: tableToHtml(rows)
+      });
+      y += height + 24;
+      continue;
+    }
+
+    const style = String(block.style || "Normal");
+    const text = plainBlockText(block);
+    if (text) {
+      const fontSize = drawioFontSizeForStyle(style);
+      const height = estimateTextHeight(text, width, fontSize);
+      items.push({
+        id: `page-${page.number}-block-${block.index || items.length}-text`,
+        kind: "text",
+        x,
+        y,
+        width,
+        height,
+        value: textToHtml(text),
+        fontSize,
+        bold: style === "Title" || style.startsWith("Heading")
+      });
+      y += height + 18;
+    }
+
+    for (const drawing of asArray<Drawing>(block.drawings)) {
+      const item = drawioItemForDrawing(drawing, page.number, block.index || items.length, y, width, outputDir);
+      if (item) {
+        items.push(item);
+        y += item.height + 24;
+      }
+    }
+  }
+
+  if (!items.length) {
+    items.push({
+      id: `page-${page.number}-empty`,
+      kind: "note",
+      x,
+      y,
+      width,
+      height: 64,
+      value: textToHtml("No page content")
+    });
+  }
+
+  return items;
+}
+
+function drawioItemForDrawing(
+  drawing: Drawing,
+  pageNumber: number,
+  blockIndex: number,
+  y: number,
+  maxWidth: number,
+  outputDir: string
+): WordDrawioItem | undefined {
+  const idBase = `page-${pageNumber}-block-${blockIndex}-drawing-${String(drawing.doc_pr_id || drawing.name || "item").replace(/[^A-Za-z0-9_-]/g, "_")}`;
+  if (drawing.type === "image") {
+    const resource = drawing.resource || {};
+    const dataUri = imageDataUriFromResource(outputDir, resource);
+    const rawWidth = Number(drawing.size?.width_px || resource.width_px || 480);
+    const rawHeight = Number(drawing.size?.height_px || resource.height_px || 270);
+    const scale = rawWidth > maxWidth ? maxWidth / rawWidth : 1;
+    const width = Math.max(120, Math.round(rawWidth * scale));
+    const height = Math.max(80, Math.round(rawHeight * scale));
+    return {
+      id: idBase,
+      kind: "image",
+      x: 48,
+      y,
+      width,
+      height,
+      value: "",
+      imageDataUri: dataUri
+    };
+  }
+
+  if (drawing.type === "shape_text") {
+    const text = String(drawing.text || drawing.name || "Shape");
+    return {
+      id: idBase,
+      kind: "note",
+      x: 48,
+      y,
+      width: maxWidth,
+      height: estimateTextHeight(text, maxWidth, 14),
+      value: textToHtml(text),
+      fontSize: 14
+    };
+  }
+
+  if (drawing.type === "chart") {
+    const chartText = chartSummaryText(drawing);
+    return {
+      id: idBase,
+      kind: "note",
+      x: 48,
+      y,
+      width: maxWidth,
+      height: estimateTextHeight(chartText, maxWidth, 14),
+      value: textToHtml(chartText),
+      fontSize: 14
+    };
+  }
+
+  return undefined;
+}
+
+function plainBlockText(block: Block): string {
+  if (block.type === "table") {
+    return "";
+  }
+  return asArray<Record<string, any>>(block.runs)
+    .map((run) => String(run.text || ""))
+    .join("")
+    .trim() || String(block.text || "").trim();
+}
+
+function drawioFontSizeForStyle(style: string): number {
+  if (style === "Title") {
+    return 28;
+  }
+  if (style === "Subtitle") {
+    return 20;
+  }
+  if (style.startsWith("Heading")) {
+    const level = Number(style.replace(/[^0-9]/g, "") || "1");
+    return Math.max(16, 24 - level * 2);
+  }
+  return 14;
+}
+
+function estimateTextHeight(text: string, width: number, fontSize: number): number {
+  const lineHeight = fontSize + 8;
+  const charsPerLine = Math.max(16, Math.floor(width / Math.max(fontSize * 0.58, 8)));
+  const explicitLines = text.split(/\r?\n/);
+  const lines = explicitLines.reduce((count, line) => count + Math.max(1, Math.ceil(line.length / charsPerLine)), 0);
+  return Math.max(48, lines * lineHeight + 24);
+}
+
+function tableToHtml(rows: string[][]): string {
+  const lines = ['<table style="border-collapse:collapse;width:100%;font-family:Arial, sans-serif;font-size:13px;">'];
+  for (const row of rows) {
+    lines.push("<tr>");
+    for (const cell of row) {
+      lines.push(`<td style="border:1px solid #666;padding:6px;vertical-align:top;">${htmlEscape(cell)}</td>`);
+    }
+    lines.push("</tr>");
+  }
+  lines.push("</table>");
+  return lines.join("");
+}
+
+function textToHtml(text: string): string {
+  return htmlEscape(text).replace(/\r?\n/g, "<br/>");
+}
+
+function chartSummaryText(chart: Drawing): string {
+  const mermaid = chart.mermaid_candidate?.code;
+  if (mermaid) {
+    return mermaid;
+  }
+  if (chart.data_table) {
+    return asArray<string[]>(chart.data_table).map((row) => row.join(" / ")).join("\n");
+  }
+  return String(chart.title || chart.name || "Chart");
+}
+
+function imageDataUriFromResource(outputDir: string, resource: Record<string, any>): string {
+  const relPath = String(resource.path || "").replace(/\\/g, "/");
+  if (!relPath || path.posix.isAbsolute(relPath) || relPath.split("/").some((part) => part === "..")) {
+    return "";
+  }
+  const imagePath = path.resolve(outputDir, ...relPath.split("/"));
+  const root = path.resolve(outputDir);
+  if (imagePath !== root && !imagePath.startsWith(`${root}${path.sep}`)) {
+    return "";
+  }
+  if (!fs.existsSync(imagePath)) {
+    return "";
+  }
+  const mime = imageMimeTypeFromResource(resource, imagePath);
+  return `data:${mime};base64,${fs.readFileSync(imagePath).toString("base64")}`;
+}
+
+function imageMimeTypeFromResource(resource: Record<string, any>, imagePath: string): string {
+  const hint = String(resource.content_type_hint || "").toLowerCase();
+  const ext = path.extname(imagePath).toLowerCase().replace(/^\./, "");
+  const value = hint || ext;
+  if (value === "jpg" || value === "jpeg") {
+    return "image/jpeg";
+  }
+  if (value === "gif") {
+    return "image/gif";
+  }
+  if (value === "webp") {
+    return "image/webp";
+  }
+  if (value === "svg") {
+    return "image/svg+xml";
+  }
+  return "image/png";
+}
+
+function renderWordSvgItem(item: WordDrawioItem): string {
+  if (item.kind === "image") {
+    if (!item.imageDataUri) {
+      return `<rect x=${quoteAttr(String(item.x))} y=${quoteAttr(String(item.y))} width=${quoteAttr(String(item.width))} height=${quoteAttr(String(item.height))} fill="#f8f8f8" stroke="#999999"/>`;
+    }
+    return `<image x=${quoteAttr(String(item.x))} y=${quoteAttr(String(item.y))} width=${quoteAttr(String(item.width))} height=${quoteAttr(String(item.height))} href=${quoteAttr(item.imageDataUri)} preserveAspectRatio="none"/>`;
+  }
+
+  const style = [
+    "width:100%",
+    "height:100%",
+    "font-family:Arial, sans-serif",
+    `font-size:${item.fontSize || 14}px`,
+    "line-height:1.35",
+    item.bold ? "font-weight:700" : "",
+    item.kind === "note" ? "border:1px solid #d0d7de;background:#f6f8fa;padding:10px;box-sizing:border-box" : "padding:4px;box-sizing:border-box"
+  ].filter(Boolean).join(";");
+  return `<foreignObject x=${quoteAttr(String(item.x))} y=${quoteAttr(String(item.y))} width=${quoteAttr(String(item.width))} height=${quoteAttr(String(item.height))}><div xmlns="http://www.w3.org/1999/xhtml" style=${quoteAttr(style)}>${item.value}</div></foreignObject>`;
+}
+
+function makeDocxDrawioXml(items: WordDrawioItem[], title: string, width: number, height: number): string {
+  const lines = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<mxfile host="app.diagrams.net">',
+    `  <diagram id=${quoteAttr(`word-${items[0]?.id || "page"}`)} name=${quoteAttr(title)}>`,
+    `    <mxGraphModel dx=${quoteAttr(String(width))} dy=${quoteAttr(String(height))} grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth=${quoteAttr(String(width))} pageHeight=${quoteAttr(String(height))}>`,
+    "      <root>",
+    '        <mxCell id="0"/>',
+    '        <mxCell id="1" parent="0"/>'
+  ];
+  items.forEach((item, index) => {
+    lines.push(...drawioXmlCell(item, index + 1));
+  });
+  lines.push("      </root>", "    </mxGraphModel>", "  </diagram>", "</mxfile>");
+  return lines.join("\n");
+}
+
+function drawioXmlCell(item: WordDrawioItem, sequence: number): string[] {
+  const id = `item-${sequence}`;
+  const style = drawioStyleForItem(item);
+  return [
+    `        <mxCell id=${quoteAttr(id)} value=${quoteAttr(item.value)} style=${quoteAttr(style)} vertex="1" parent="1">`,
+    `          <mxGeometry x=${quoteAttr(String(item.x))} y=${quoteAttr(String(item.y))} width=${quoteAttr(String(item.width))} height=${quoteAttr(String(item.height))} as="geometry"/>`,
+    "        </mxCell>"
+  ];
+}
+
+function drawioStyleForItem(item: WordDrawioItem): string {
+  if (item.kind === "image") {
+    return `shape=image;html=1;imageAspect=0;aspect=fixed;image=${item.imageDataUri || ""};`;
+  }
+  if (item.kind === "table") {
+    return "html=1;whiteSpace=wrap;overflow=fill;rounded=0;fillColor=none;strokeColor=none;";
+  }
+  if (item.kind === "note") {
+    return `rounded=0;whiteSpace=wrap;html=1;fillColor=#f6f8fa;strokeColor=#d0d7de;fontSize=${item.fontSize || 14};`;
+  }
+  return `rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=none;fontSize=${item.fontSize || 14};${item.bold ? "fontStyle=1;" : ""}`;
 }

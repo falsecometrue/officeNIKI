@@ -4,10 +4,21 @@ const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
 const AdmZip = require("adm-zip");
-const { convertDocxToMarkdown } = require("../out/converters/docxToMarkdown");
+const { XMLParser } = require("fast-xml-parser");
+const {
+  convertDocxToDrawio,
+  convertDocxToDrawioSplit,
+  convertDocxToMarkdown,
+  convertDocxToMarkdownSplit
+} = require("../out/converters/docxToMarkdown");
 const { copyFixture, unitTestDataDir } = require("./helpers");
 
 const testDataDir = unitTestDataDir("UT_F02_word→md変換機能");
+const xmlParser = new XMLParser({
+  ignoreAttributes: false,
+  attributeNamePrefix: "",
+  removeNSPrefix: true
+});
 
 function copyTestDocument(name) {
   return copyFixture(testDataDir, name, "office-to-mdrow-f02-");
@@ -49,6 +60,19 @@ async function convertGeneratedDocx(docxPath) {
   return fs.readFileSync(markdownPath, "utf8");
 }
 
+function writePagedDocx() {
+  return writeMinimalDocx("paged.docx", {
+    document: `<?xml version="1.0" encoding="UTF-8"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    <w:p><w:r><w:t>Page 1 content</w:t></w:r></w:p>
+    <w:p><w:r><w:br w:type="page"/></w:r></w:p>
+    <w:p><w:r><w:t>Page 2 content</w:t></w:r></w:p>
+  </w:body>
+</w:document>`
+  });
+}
+
 test("UT-F02-001: Markdownを生成し、UTF-8で読み込める", async () => {
   const { markdownPath, markdown } = await convertFixture("UT-F02-001.docx");
 
@@ -57,6 +81,50 @@ test("UT-F02-001: Markdownを生成し、UTF-8で読み込める", async () => {
   assert.equal(fs.existsSync(markdownPath), true);
   assert.ok(markdown.length > 0);
   assert.match(markdown, /新見積管理システム/);
+});
+
+test("UT-F02-031: Wordを単一Draw.io SVGへ変換する", async () => {
+  const docxPath = writePagedDocx();
+  const drawioPath = await convertDocxToDrawio(docxPath);
+  const svg = fs.readFileSync(drawioPath, "utf8");
+  const parsed = xmlParser.parse(svg);
+
+  assert.equal(path.basename(drawioPath), "paged.drawio.svg");
+  assert.match(svg, /Page 1 content/);
+  assert.match(svg, /Page 2 content/);
+  assert.match(String(parsed.svg.content), /<mxfile host="app\.diagrams\.net">/);
+});
+
+test("UT-F02-032: Wordをページ単位のDraw.io SVGへ分割し、リンクMarkdownへ表示する", async () => {
+  const docxPath = writePagedDocx();
+  const indexPath = await convertDocxToDrawioSplit(docxPath);
+  const outputDir = path.dirname(indexPath);
+  const markdown = fs.readFileSync(indexPath, "utf8");
+  const page1 = fs.readFileSync(path.join(outputDir, "drawio", "page001.drawio.svg"), "utf8");
+  const page2 = fs.readFileSync(path.join(outputDir, "drawio", "page002.drawio.svg"), "utf8");
+
+  assert.equal(path.basename(outputDir), "paged_drawio_split");
+  assert.match(markdown, /\[Page 001]\(drawio\/page001\.drawio\.svg\)/);
+  assert.match(markdown, /!\[Page 002]\(drawio\/page002\.drawio\.svg\)/);
+  assert.match(page1, /Page 1 content/);
+  assert.doesNotMatch(page1, /Page 2 content/);
+  assert.match(page2, /Page 2 content/);
+  assert.equal(fs.existsSync(path.join(outputDir, "drawio", "page001.drawio")), false);
+});
+
+test("UT-F02-033: Wordをページ単位のMarkdownへ分割する", async () => {
+  const docxPath = writePagedDocx();
+  const indexPath = await convertDocxToMarkdownSplit(docxPath);
+  const outputDir = path.dirname(indexPath);
+  const markdown = fs.readFileSync(indexPath, "utf8");
+  const page1 = fs.readFileSync(path.join(outputDir, "pages", "page001.md"), "utf8");
+  const page2 = fs.readFileSync(path.join(outputDir, "pages", "page002.md"), "utf8");
+
+  assert.equal(path.basename(outputDir), "paged_md_split");
+  assert.match(markdown, /\[Page 001]\(pages\/page001\.md\)/);
+  assert.match(page1, /Page 1 content/);
+  assert.doesNotMatch(page1, /Page 2 content/);
+  assert.match(page2, /Page 2 content/);
 });
 
 test("UT-F02-005/006/007: テキストデザインをHTML混在Markdownへ出力する", async () => {
