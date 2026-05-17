@@ -3,13 +3,13 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { convertDocxToMarkdown } from "./converters/docxToMarkdown";
 import { convertPptxToMarp } from "./converters/pptxToMarp";
-import { convertXlsxToDrawio } from "./converters/xlsxToDrawio";
-import { convertXlsxToMarkdown } from "./converters/xlsxToMarkdown";
+import { convertXlsxToDrawio, convertXlsxToDrawioSplit } from "./converters/xlsxToDrawio";
+import { convertXlsxToMarkdown, convertXlsxToMarkdownSplit } from "./converters/xlsxToMarkdown";
 import { registerOfficeToMdrowTests } from "./testController";
 
 const output = vscode.window.createOutputChannel("office to mdraw");
 
-type ConvertKind = "excel-drawio" | "excel-md" | "word-md" | "powerpoint-marp";
+type ConvertKind = "excel-drawio" | "excel-drawio-split" | "excel-md" | "excel-md-split" | "word-md" | "powerpoint-marp";
 
 export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(output);
@@ -18,8 +18,14 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand("officeToMdrow.convertExcelToDrawio", (uri?: vscode.Uri) =>
       convertSelectedFile(uri, "excel-drawio")
     ),
+    vscode.commands.registerCommand("officeToMdrow.convertExcelToDrawioSplit", (uri?: vscode.Uri) =>
+      convertSelectedFile(uri, "excel-drawio-split")
+    ),
     vscode.commands.registerCommand("officeToMdrow.convertExcelToMarkdown", (uri?: vscode.Uri) =>
       convertSelectedFile(uri, "excel-md")
+    ),
+    vscode.commands.registerCommand("officeToMdrow.convertExcelToMarkdownSplit", (uri?: vscode.Uri) =>
+      convertSelectedFile(uri, "excel-md-split")
     ),
     vscode.commands.registerCommand("officeToMdrow.convertWordToMarkdown", (uri?: vscode.Uri) =>
       convertSelectedFile(uri, "word-md")
@@ -96,6 +102,12 @@ function plannedOutputPath(kind: ConvertKind, sourcePath: string): string {
   if (kind === "excel-drawio") {
     return path.join(parsed.dir, `${parsed.name}.drawio`);
   }
+  if (kind === "excel-drawio-split") {
+    return path.join(parsed.dir, `${parsed.name}_drawio_split`);
+  }
+  if (kind === "excel-md-split") {
+    return path.join(parsed.dir, `${parsed.name}_md_split`);
+  }
   return path.join(parsed.dir, parsed.name);
 }
 
@@ -131,8 +143,12 @@ async function runConverter(kind: ConvertKind, sourcePath: string): Promise<stri
     let generatedPath: string;
     if (kind === "excel-drawio") {
       generatedPath = await convertXlsxToDrawio(sourcePath);
+    } else if (kind === "excel-drawio-split") {
+      generatedPath = await convertXlsxToDrawioSplit(sourcePath);
     } else if (kind === "excel-md") {
       generatedPath = await convertXlsxToMarkdown(sourcePath);
+    } else if (kind === "excel-md-split") {
+      generatedPath = await convertXlsxToMarkdownSplit(sourcePath);
     } else if (kind === "powerpoint-marp") {
       generatedPath = await convertPptxToMarp(sourcePath);
     } else {

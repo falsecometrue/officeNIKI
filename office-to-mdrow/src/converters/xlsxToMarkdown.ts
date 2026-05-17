@@ -15,9 +15,12 @@ type Dict = XlsxDict;
 
 type ResourceContext = {
   zip: AdmZip;
-  resourceDir: string;
+  resourceDir?: string;
   linkBaseDir: string;
+  mode: MarkdownOutputMode;
 };
+
+type MarkdownOutputMode = "standard" | "split";
 
 type MergeRange = {
   startRow: number;
@@ -60,23 +63,37 @@ type MermaidBlock = {
 };
 
 export async function convertXlsxToMarkdown(sourcePath: string): Promise<string> {
+  return convertXlsxToMarkdownWithMode(sourcePath, "standard");
+}
+
+export async function convertXlsxToMarkdownSplit(sourcePath: string): Promise<string> {
+  return convertXlsxToMarkdownWithMode(sourcePath, "split");
+}
+
+async function convertXlsxToMarkdownWithMode(sourcePath: string, mode: MarkdownOutputMode): Promise<string> {
   const sourceName = path.parse(sourcePath).name;
-  const finalOutputDir = path.join(path.dirname(sourcePath), sourceName);
+  const finalOutputDir = path.join(
+    path.dirname(sourcePath),
+    mode === "split" ? `${sourceName}_md_split` : sourceName
+  );
   const finalIndexPath = path.join(finalOutputDir, `${sourceName}.md`);
   const outputDir = createTempOutputDirectory(finalOutputDir);
   const indexPath = path.join(outputDir, `${sourceName}.md`);
   const sheetsDir = path.join(outputDir, "sheets");
-  const resourceDir = path.join(outputDir, "resources");
+  const resourceDir = mode === "standard" ? path.join(outputDir, "resources") : undefined;
 
   try {
     fs.mkdirSync(sheetsDir, { recursive: true });
-    fs.mkdirSync(resourceDir, { recursive: true });
+    if (resourceDir) {
+      fs.mkdirSync(resourceDir, { recursive: true });
+    }
 
     const intermediate = buildXlsxIntermediate(sourcePath);
     const ctx: ResourceContext = {
       zip: openOfficeZip(sourcePath),
       resourceDir,
-      linkBaseDir: sheetsDir
+      linkBaseDir: sheetsDir,
+      mode
     };
 
     const sheets = intermediate.sheets || [];
@@ -400,6 +417,16 @@ function renderCellValue(cell: Dict | undefined, styles: Record<number, Dict>): 
 
 function copySheetImages(sheet: Dict, sheetFileName: string, ctx: ResourceContext): RenderedImage[] {
   const images = (sheet.drawings || []).filter((drawing: Dict) => drawing.kind === "image" && drawing.path);
+  const resourceDir = ctx.mode === "split"
+    ? path.join(ctx.linkBaseDir, `${sheetFileName}_resources`)
+    : ctx.resourceDir;
+  if (images.length && !resourceDir) {
+    throw new Error("Image resource output directory is not configured.");
+  }
+  if (images.length && resourceDir) {
+    fs.mkdirSync(resourceDir, { recursive: true });
+  }
+
   return images.flatMap((image: Dict, index: number) => {
     const sourcePath = String(image.path);
     const sourceImage = readImage(ctx.zip, sourcePath);
@@ -408,7 +435,7 @@ function copySheetImages(sheet: Dict, sheetFileName: string, ctx: ResourceContex
     }
     const ext = imageExtension(sourcePath);
     const fileName = `${sheetFileName}-${index + 1}${ext}`;
-    const destination = path.join(ctx.resourceDir, fileName);
+    const destination = path.join(resourceDir!, fileName);
     fs.writeFileSync(destination, sourceImage.data);
     const relPath = path.relative(ctx.linkBaseDir, destination).split(path.sep).join("/");
     const alt = htmlAttr(String(image.name || path.parse(fileName).name));

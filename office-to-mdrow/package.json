@@ -20,7 +20,9 @@
   "activationEvents": [
     "onView:workbench.view.testing",
     "onCommand:officeToMdrow.convertExcelToDrawio",
+    "onCommand:officeToMdrow.convertExcelToDrawioSplit",
     "onCommand:officeToMdrow.convertExcelToMarkdown",
+    "onCommand:officeToMdrow.convertExcelToMarkdownSplit",
     "onCommand:officeToMdrow.convertWordToMarkdown",
     "onCommand:officeToMdrow.convertPowerPointToMarp",
     "onCommand:officeToMdrow.convertOfficeFile"
@@ -39,8 +41,16 @@
         "title": "【office to mdraw】 Convert Excel to Draw.io"
       },
       {
+        "command": "officeToMdrow.convertExcelToDrawioSplit",
+        "title": "【office to mdraw】 Convert Excel to Draw.io split"
+      },
+      {
         "command": "officeToMdrow.convertExcelToMarkdown",
         "title": "【office to mdraw】 Convert Excel to Markdown"
+      },
+      {
+        "command": "officeToMdrow.convertExcelToMarkdownSplit",
+        "title": "【office to mdraw】 Convert Excel to Markdown split"
       },
       {
         "command": "officeToMdrow.convertWordToMarkdown",
@@ -63,19 +73,29 @@
           "group": "navigation@50"
         },
         {
-          "command": "officeToMdrow.convertExcelToMarkdown",
+          "command": "officeToMdrow.convertExcelToDrawioSplit",
           "when": "resourceExtname == .xlsx",
           "group": "navigation@51"
         },
         {
+          "command": "officeToMdrow.convertExcelToMarkdown",
+          "when": "resourceExtname == .xlsx",
+          "group": "navigation@52"
+        },
+        {
+          "command": "officeToMdrow.convertExcelToMarkdownSplit",
+          "when": "resourceExtname == .xlsx",
+          "group": "navigation@53"
+        },
+        {
           "command": "officeToMdrow.convertWordToMarkdown",
           "when": "resourceExtname == .docx",
-          "group": "navigation@52"
+          "group": "navigation@54"
         },
         {
           "command": "officeToMdrow.convertPowerPointToMarp",
           "when": "resourceExtname == .pptx",
-          "group": "navigation@53"
+          "group": "navigation@55"
         }
       ]
     }
