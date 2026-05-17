@@ -1,9 +1,16 @@
 {
-  "name": "office-to-mdrow",
-  "displayName": "office to mdrow",
+  "name": "office-to-mdraw",
+  "displayName": "office to mdraw",
   "description": "Convert Office files from the VS Code explorer context menu.",
-  "version": "0.0.1",
-  "publisher": "local",
+  "version": "0.0.4",
+  "publisher": "SAKIYAMA-KANAU",
+  "license": "MIT",
+  "icon": "image/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/comecomenakau/officeNIKI.git",
+    "directory": "office-to-mdrow"
+  },
   "engines": {
     "vscode": "^1.90.0"
   },
@@ -11,20 +18,62 @@
     "Other"
   ],
   "activationEvents": [
+    "onView:workbench.view.testing",
     "onCommand:officeToMdrow.convertExcelToDrawio",
+    "onCommand:officeToMdrow.convertExcelToDrawioSplit",
+    "onCommand:officeToMdrow.convertExcelToMarkdown",
+    "onCommand:officeToMdrow.convertExcelToMarkdownSplit",
+    "onCommand:officeToMdrow.convertWordToDrawio",
+    "onCommand:officeToMdrow.convertWordToDrawioSplit",
     "onCommand:officeToMdrow.convertWordToMarkdown",
+    "onCommand:officeToMdrow.convertWordToMarkdownSplit",
+    "onCommand:officeToMdrow.convertPowerPointToMarp",
     "onCommand:officeToMdrow.convertOfficeFile"
   ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "Officeファイルの内容を読み取り、変換結果をワークスペース内に書き込むため、信頼済みワークスペースでのみ有効です。"
+    }
+  },
   "main": "./out/extension.js",
   "contributes": {
     "commands": [
       {
         "command": "officeToMdrow.convertExcelToDrawio",
-        "title": "Convert Excel to Draw.io"
+        "title": "【office to mdraw】 Convert Excel to Draw.io"
+      },
+      {
+        "command": "officeToMdrow.convertExcelToDrawioSplit",
+        "title": "【office to mdraw】 Convert Excel to Draw.io split"
+      },
+      {
+        "command": "officeToMdrow.convertExcelToMarkdown",
+        "title": "【office to mdraw】 Convert Excel to Markdown"
+      },
+      {
+        "command": "officeToMdrow.convertExcelToMarkdownSplit",
+        "title": "【office to mdraw】 Convert Excel to Markdown split"
+      },
+      {
+        "command": "officeToMdrow.convertWordToDrawio",
+        "title": "【office to mdraw】 Convert Word to Draw.io"
+      },
+      {
+        "command": "officeToMdrow.convertWordToDrawioSplit",
+        "title": "【office to mdraw】 Convert Word to Draw.io split"
       },
       {
         "command": "officeToMdrow.convertWordToMarkdown",
-        "title": "Convert Word to Markdown"
+        "title": "【office to mdraw】 Convert Word to Markdown"
+      },
+      {
+        "command": "officeToMdrow.convertWordToMarkdownSplit",
+        "title": "【office to mdraw】 Convert Word to Markdown split"
+      },
+      {
+        "command": "officeToMdrow.convertPowerPointToMarp",
+        "title": "【office to mdraw】 Convert PowerPoint to Marp"
       },
       {
         "command": "officeToMdrow.convertOfficeFile",
@@ -39,15 +88,55 @@
           "group": "navigation@50"
         },
         {
+          "command": "officeToMdrow.convertExcelToDrawioSplit",
+          "when": "resourceExtname == .xlsx",
+          "group": "navigation@51"
+        },
+        {
+          "command": "officeToMdrow.convertExcelToMarkdown",
+          "when": "resourceExtname == .xlsx",
+          "group": "navigation@52"
+        },
+        {
+          "command": "officeToMdrow.convertExcelToMarkdownSplit",
+          "when": "resourceExtname == .xlsx",
+          "group": "navigation@53"
+        },
+        {
+          "command": "officeToMdrow.convertWordToDrawio",
+          "when": "resourceExtname == .docx",
+          "group": "navigation@54"
+        },
+        {
+          "command": "officeToMdrow.convertWordToDrawioSplit",
+          "when": "resourceExtname == .docx",
+          "group": "navigation@55"
+        },
+        {
           "command": "officeToMdrow.convertWordToMarkdown",
           "when": "resourceExtname == .docx",
-          "group": "navigation@51"
+          "group": "navigation@56"
+        },
+        {
+          "command": "officeToMdrow.convertWordToMarkdownSplit",
+          "when": "resourceExtname == .docx",
+          "group": "navigation@57"
+        },
+        {
+          "command": "officeToMdrow.convertPowerPointToMarp",
+          "when": "resourceExtname == .pptx",
+          "group": "navigation@58"
         }
       ]
     }
   },
   "scripts": {
+    "audit:runtime": "npm audit --omit=dev",
+    "audit:all": "npm audit",
     "compile": "tsc -p ./",
+    "release:check": "npm ci && npm run compile && npm test && npm run audit:runtime && npm run audit:all && npm run package && npx @vscode/vsce ls --tree",
+    "test": "npm run compile && node --test test/*.test.js",
+    "test:vscode": "npm run compile && node test/run-vscode-tests.js",
     "watch": "tsc -watch -p ./",
     "package": "vsce package"
   },
@@ -55,6 +144,7 @@
     "@types/adm-zip": "^0.5.8",
     "@types/node": "^20.11.30",
     "@types/vscode": "^1.90.0",
+    "@vscode/test-electron": "^2.5.2",
     "@vscode/vsce": "^2.26.1",
     "typescript": "^5.4.5"
   },

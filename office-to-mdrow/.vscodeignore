@@ -1,6 +1,9 @@
 .vscode/**
 .vscode-test/**
+.gitignore
 out/test/**
+**/*.map
+test/**
 src/**
 scripts/**
 tsconfig.json
