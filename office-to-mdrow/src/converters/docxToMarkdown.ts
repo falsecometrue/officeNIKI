@@ -1,6 +1,5 @@
 import * as fs from "fs";
 import * as path from "path";
-import AdmZip = require("adm-zip");
 import {
   asArray,
   childEntries,
@@ -10,6 +9,7 @@ import {
   first,
   hasEntry,
   isExternalRelationshipTarget,
+  OfficeZip,
   openOfficeZip,
   quoteAttr,
   readImage,
@@ -169,7 +169,7 @@ export async function convertDocxToDrawioSplit(sourcePath: string): Promise<stri
   }
 }
 
-function parseRelationships(zip: AdmZip): Record<string, Relationship> {
+function parseRelationships(zip: OfficeZip): Record<string, Relationship> {
   const root = readXml(zip, "word/_rels/document.xml.rels");
   const rels: Record<string, Relationship> = {};
   for (const rel of asArray<any>(root.Relationships?.Relationship)) {
@@ -212,7 +212,7 @@ function parseImageSize(data: Buffer, suffix: string): Record<string, number> | 
   return undefined;
 }
 
-function copyResource(ctx: Context, zip: AdmZip, target: string): Record<string, any> | undefined {
+function copyResource(ctx: Context, zip: OfficeZip, target: string): Record<string, any> | undefined {
   const image = readImage(zip, target);
   if (!image) {
     return undefined;
@@ -247,7 +247,7 @@ function paragraphStyle(paragraph: XmlNode): string {
   return String(pstyle?.val || "Normal");
 }
 
-function parseStyles(zip: AdmZip): Record<string, StyleInfo> {
+function parseStyles(zip: OfficeZip): Record<string, StyleInfo> {
   if (!hasEntry(zip, "word/styles.xml")) {
     return {};
   }
@@ -266,7 +266,7 @@ function parseStyles(zip: AdmZip): Record<string, StyleInfo> {
   return styles;
 }
 
-function parseNumbering(zip: AdmZip): NumberingInfo {
+function parseNumbering(zip: OfficeZip): NumberingInfo {
   if (!hasEntry(zip, "word/numbering.xml")) {
     return { nums: {}, levels: {} };
   }
@@ -503,7 +503,7 @@ function dataTableForChart(chart: Record<string, any>): string[][] {
   return rows;
 }
 
-function parseChart(zip: AdmZip, target: string): Record<string, any> | undefined {
+function parseChart(zip: OfficeZip, target: string): Record<string, any> | undefined {
   if (!hasEntry(zip, target)) {
     return undefined;
   }
@@ -539,7 +539,7 @@ function parseChart(zip: AdmZip, target: string): Record<string, any> | undefine
   return parsed;
 }
 
-function parseDrawing(drawing: XmlNode, ctx: Context, zip: AdmZip): Drawing[] {
+function parseDrawing(drawing: XmlNode, ctx: Context, zip: OfficeZip): Drawing[] {
   const docPr = first<any>(drawing, "docPr") || findAll(drawing, "docPr")[0];
   const extent = first<any>(drawing, "extent") || findAll(drawing, "extent")[0];
   const base: Drawing = {

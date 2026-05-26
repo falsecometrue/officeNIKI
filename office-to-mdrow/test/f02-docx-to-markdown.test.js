@@ -3,22 +3,16 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
-const AdmZip = require("adm-zip");
-const { XMLParser } = require("fast-xml-parser");
+const { parseXml } = require("../out/converters/shared");
 const {
   convertDocxToDrawio,
   convertDocxToDrawioSplit,
   convertDocxToMarkdown,
   convertDocxToMarkdownSplit
 } = require("../out/converters/docxToMarkdown");
-const { copyFixture, unitTestDataDir } = require("./helpers");
+const { copyFixture, unitTestDataDir, writeZipFile } = require("./helpers");
 
 const testDataDir = unitTestDataDir("UT_F02_word→md変換機能");
-const xmlParser = new XMLParser({
-  ignoreAttributes: false,
-  attributeNamePrefix: "",
-  removeNSPrefix: true
-});
 
 function copyTestDocument(name) {
   return copyFixture(testDataDir, name, "office-to-mdrow-f02-");
@@ -39,19 +33,20 @@ async function convertFixture(name) {
 function writeMinimalDocx(name, entries) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "office-to-mdrow-f02-generated-"));
   const docxPath = path.join(dir, name);
-  const zip = new AdmZip();
-  zip.addFile("[Content_Types].xml", Buffer.from(`<?xml version="1.0" encoding="UTF-8"?>
+  const zipEntries = {
+    "[Content_Types].xml": `<?xml version="1.0" encoding="UTF-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="xml" ContentType="application/xml"/>
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-</Types>`));
-  zip.addFile("word/_rels/document.xml.rels", Buffer.from(entries.relationships || `<?xml version="1.0" encoding="UTF-8"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>`));
-  zip.addFile("word/document.xml", Buffer.from(entries.document));
+</Types>`,
+    "word/_rels/document.xml.rels": entries.relationships || `<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>`,
+    "word/document.xml": entries.document
+  };
   for (const [entry, content] of Object.entries(entries.extra || {})) {
-    zip.addFile(entry, Buffer.from(content));
+    zipEntries[entry] = content;
   }
-  zip.writeZip(docxPath);
+  writeZipFile(docxPath, zipEntries);
   return docxPath;
 }
 
@@ -87,7 +82,7 @@ test("UT-F02-031: Wordを単一Draw.io SVGへ変換する", async () => {
   const docxPath = writePagedDocx();
   const drawioPath = await convertDocxToDrawio(docxPath);
   const svg = fs.readFileSync(drawioPath, "utf8");
-  const parsed = xmlParser.parse(svg);
+  const parsed = parseXml(svg);
 
   assert.equal(path.basename(drawioPath), "paged.drawio.svg");
   assert.match(svg, /Page 1 content/);

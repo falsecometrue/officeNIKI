@@ -2,16 +2,9 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
-const AdmZip = require("adm-zip");
-const { XMLParser } = require("fast-xml-parser");
+const { openOfficeZip, parseXml, readText } = require("../out/converters/shared");
 const { convertXlsxToDrawio, convertXlsxToDrawioSplit } = require("../out/converters/xlsxToDrawio");
 const { asArray, copyFixture, unitTestDataDir } = require("./helpers");
-
-const parser = new XMLParser({
-  ignoreAttributes: false,
-  attributeNamePrefix: "",
-  removeNSPrefix: true
-});
 
 const testDataDir = unitTestDataDir("UT_F01_excel→drowio変換機能");
 
@@ -23,7 +16,7 @@ async function convertFixture(name) {
   const workbookPath = copyTestWorkbook(name);
   const drawioPath = await convertXlsxToDrawio(workbookPath);
   const xml = fs.readFileSync(drawioPath, "utf8");
-  const parsed = parser.parse(xml);
+  const parsed = parseXml(xml);
   return { workbookPath, drawioPath, xml, parsed };
 }
 
@@ -41,8 +34,8 @@ async function convertFixtureSplit(name) {
 }
 
 function workbookSheetNames(workbookPath) {
-  const zip = new AdmZip(workbookPath);
-  const workbook = parser.parse(zip.readAsText("xl/workbook.xml"));
+  const zip = openOfficeZip(workbookPath);
+  const workbook = parseXml(readText(zip, "xl/workbook.xml"));
   return asArray(workbook.workbook?.sheets?.sheet).map((sheet) => String(sheet.name));
 }
 
@@ -110,9 +103,9 @@ test("UT-F01-013: Draw.io splitはリンクMarkdownと表示・編集用.drawio.
 
   for (const drawioSvgFile of drawioSvgFiles) {
     const svg = fs.readFileSync(path.join(drawioDir, drawioSvgFile), "utf8");
-    const parsed = parser.parse(svg);
+    const parsed = parseXml(svg);
     assert.match(parsed.svg.content, /<mxfile host="app.diagrams.net">/);
-    const parsedContent = parser.parse(parsed.svg.content);
+    const parsedContent = parseXml(parsed.svg.content);
     assert.equal(asArray(parsedContent.mxfile?.diagram).length, 1);
     assert.match(svg, /<foreignObject|<image|<rect/);
   }

@@ -163,22 +163,22 @@ Install dependencies and run checks from the extension directory:
 
 ```sh
 cd office-to-mdrow
-npm install
-npm test
+pnpm install
+pnpm test
 ```
 
 Build a VSIX package:
 
 ```sh
 cd office-to-mdrow
-npm run package
+pnpm package
 ```
 
 Run the full local release check:
 
 ```sh
 cd office-to-mdrow
-npm run release:check
+pnpm release:check
 ```
 
 The release check performs install, TypeScript compile, unit and security tests, dependency audits, VSIX packaging, and VSIX content listing.

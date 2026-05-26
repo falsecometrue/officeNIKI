@@ -20,7 +20,7 @@ Excel .xlsx
 
 | 項目           | 方針                                                                                                                        |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Excel解析方式  | `.xlsx` を zip / Open XML として直接解析する                                                                              |
+| Excel解析方式  | `.xlsx` を ZIP / Open XML として直接解析する。ZIP/XML解析はruntime npm packageに依存せず、拡張機能内の共通実装を使用する |
 | HTML経由変換   | 採用しない。図形・座標・画像の再現が不安定なため                                                                            |
 | 内部変換データ | JSON相当の構造                                                                                                              |
 | 出力構成       | Draw.io: 単一 `.drawio`<br />Draw.io split: Draw.ioシートリンクMarkdown + 表示・編集用 `.drawio.svg`                     |
@@ -158,6 +158,17 @@ flowchart TD
 ```
 
 ## 6. Open XML解析
+
+`.xlsx` はOffice Open XML packageとして扱う。
+package読み取りは共通の読み取り専用ZIP readerを使用し、XML解析は共通のOOXML向けXML parserを使用する。
+これにより、配布するVSIXの実行時にnpm registry由来のZIP/XML parserを同梱・実行しない。
+
+ZIP readerの対応範囲は、通常のOfficeファイルで使われる `store` と `deflate` 圧縮に限定する。
+暗号化、multi-disk、Zip64、未知の圧縮方式は安全に失敗させる。
+ZIP entry名、relationship target、外部relationshipは共通処理で検証し、package root外や期待root外への参照は拒否する。
+
+XML parserは要素、属性、テキスト、CDATA、XML entity decode、namespace prefixのlocal name化に対応する。
+DOCTYPE、ENTITY、外部entity、processing instruction由来の外部参照は扱わず、XXEが成立しないようにする。
 
 ### 6.1 主な解析対象
 

@@ -1,6 +1,5 @@
 import * as fs from "fs";
 import * as path from "path";
-import AdmZip = require("adm-zip");
 import {
   asArray,
   childEntries,
@@ -10,6 +9,7 @@ import {
   first,
   hasEntry,
   isExternalRelationshipTarget,
+  OfficeZip,
   openOfficeZip,
   quoteAttr,
   readImage,
@@ -125,7 +125,7 @@ function parseSlideSize(node: Dict | undefined): SlideSize {
   };
 }
 
-function readRelationships(zip: AdmZip, name: string): Record<string, Relationship> {
+function readRelationships(zip: OfficeZip, name: string): Record<string, Relationship> {
   if (!hasEntry(zip, name)) {
     return {};
   }
@@ -143,7 +143,7 @@ function readRelationships(zip: AdmZip, name: string): Record<string, Relationsh
   return rels;
 }
 
-function parseSlides(zip: AdmZip): Slide[] {
+function parseSlides(zip: OfficeZip): Slide[] {
   const presentation = readXml(zip, "ppt/presentation.xml").presentation;
   const rels = readRelationships(zip, "ppt/_rels/presentation.xml.rels");
   const slides: Slide[] = [];
@@ -165,7 +165,7 @@ function parseSlides(zip: AdmZip): Slide[] {
   return slides;
 }
 
-function parseSlideItems(zip: AdmZip, spTree: Dict | undefined, slidePath: string, rels: Record<string, Relationship>): SlideItem[] {
+function parseSlideItems(zip: OfficeZip, spTree: Dict | undefined, slidePath: string, rels: Record<string, Relationship>): SlideItem[] {
   const items: SlideItem[] = [];
   const identity: Transform = {
     x: 0,
@@ -182,7 +182,7 @@ function parseSlideItems(zip: AdmZip, spTree: Dict | undefined, slidePath: strin
 }
 
 function visitShapeContainer(
-  zip: AdmZip,
+  zip: OfficeZip,
   container: Dict | undefined,
   slidePath: string,
   rels: Record<string, Relationship>,
@@ -235,7 +235,7 @@ function parseGraphicFrame(frame: Dict, parent: Transform): SlideItem | undefine
   };
 }
 
-function parseShape(zip: AdmZip, shape: Dict, slidePath: string, rels: Record<string, Relationship>, parent: Transform): SlideItem | undefined {
+function parseShape(zip: OfficeZip, shape: Dict, slidePath: string, rels: Record<string, Relationship>, parent: Transform): SlideItem | undefined {
   const nv = findAll(shape, "cNvPr")[0] || {};
   const xfrm = findAll(shape, "xfrm")[0];
   const transform = absoluteTransform(parseTransform(xfrm), parent);
@@ -334,7 +334,7 @@ function findColor(node: Dict | undefined): string | undefined {
   return color?.val ? `#${String(color.val)}` : undefined;
 }
 
-function imageDataUri(zip: AdmZip, basePath: string, target: string): string {
+function imageDataUri(zip: OfficeZip, basePath: string, target: string): string {
   if (!target) {
     return "";
   }

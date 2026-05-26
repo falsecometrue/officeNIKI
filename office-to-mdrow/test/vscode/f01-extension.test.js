@@ -3,14 +3,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const vscode = require("vscode");
-const AdmZip = require("adm-zip");
-const { XMLParser } = require("fast-xml-parser");
-
-const parser = new XMLParser({
-  ignoreAttributes: false,
-  attributeNamePrefix: "",
-  removeNSPrefix: true
-});
+const { openOfficeZip, parseXml, readText } = require("../../out/converters/shared");
 
 const projectRoot = path.resolve(__dirname, "..", "..");
 const repoRoot = path.resolve(projectRoot, "..");
@@ -43,8 +36,8 @@ function copyTestWorkbook(name) {
 }
 
 function workbookSheetNames(workbookPath) {
-  const zip = new AdmZip(workbookPath);
-  const workbook = parser.parse(zip.readAsText("xl/workbook.xml"));
+  const zip = openOfficeZip(workbookPath);
+  const workbook = parseXml(readText(zip, "xl/workbook.xml"));
   return asArray(workbook.workbook?.sheets?.sheet).map((sheet) => String(sheet.name));
 }
 
@@ -64,7 +57,7 @@ async function runCommandFixture(fileName) {
     workbookPath,
     drawioPath,
     xml,
-    parsed: parser.parse(xml)
+    parsed: parseXml(xml)
   };
 }
 

@@ -1,5 +1,6 @@
 .vscode/**
 .vscode-test/**
+node_modules/**
 .gitignore
 out/test/**
 **/*.map
@@ -7,6 +8,8 @@ test/**
 src/**
 scripts/**
 tsconfig.json
+package-lock.json
+pnpm-lock.yaml
 *.vsix
 **/__pycache__/**
 **/*.pyc

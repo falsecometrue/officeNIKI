@@ -2,16 +2,9 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
-const AdmZip = require("adm-zip");
-const { XMLParser } = require("fast-xml-parser");
+const { openOfficeZip, parseXml, readText } = require("../out/converters/shared");
 const { convertPptxToMarp } = require("../out/converters/pptxToMarp");
 const { asArray, copyFixture, unitTestDataDir } = require("./helpers");
-
-const parser = new XMLParser({
-  ignoreAttributes: false,
-  attributeNamePrefix: "",
-  removeNSPrefix: true
-});
 
 const testDataDir = unitTestDataDir("UT_F04_powerpoint→marp変換機能");
 const fixtureName = "青 シンプル ビジネス 企画書 営業 プレゼンテーション.pptx";
@@ -21,8 +14,8 @@ function copyTestPresentation() {
 }
 
 function slideCount(pptxPath) {
-  const zip = new AdmZip(pptxPath);
-  const presentation = parser.parse(zip.readAsText("ppt/presentation.xml")).presentation;
+  const zip = openOfficeZip(pptxPath);
+  const presentation = parseXml(readText(zip, "ppt/presentation.xml")).presentation;
   return asArray(presentation.sldIdLst?.sldId).length;
 }
 
@@ -63,7 +56,7 @@ test("UT-F04-002: MarpはslideXXX.drawio.svgのみを参照する", async () => 
 test("UT-F04-003: drawio.svgにDraw.io編集データを埋め込む", async () => {
   const { slideDir } = await convertFixture();
   const svg = fs.readFileSync(path.join(slideDir, "slide001.drawio.svg"), "utf8");
-  const parsed = parser.parse(svg);
+  const parsed = parseXml(svg);
 
   assert.equal(parsed.svg.width, "1920");
   assert.equal(parsed.svg.height, "1080");

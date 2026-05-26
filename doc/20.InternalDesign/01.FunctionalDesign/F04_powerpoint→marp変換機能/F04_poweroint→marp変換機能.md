@@ -19,7 +19,7 @@ PowerPoint .pptx
 | 項目 | 方針 |
 |---|---|
 | 優先順位 | AIが内容を理解できること、人間が `.drawio.svg` とMarp Markdownを扱いやすいこと、Marpでプレビューできること、Git差分でレビューしやすいこと、元PowerPointに近い見た目の順に優先する |
-| PowerPoint解析方式 | `.pptx` を zip / Open XML として直接解析する |
+| PowerPoint解析方式 | `.pptx` を ZIP / Open XML として直接解析する。ZIP/XML解析はruntime npm packageに依存せず、拡張機能内の共通実装を使用する |
 | 出力構成 | メインMarp Markdown + slide/*.drawio.svg |
 | スライド | PowerPointの各スライドをMarpの1スライドへ変換する |
 | スライド区切り | Marpの `---` を使用する |
@@ -35,6 +35,15 @@ PowerPoint .pptx
 
 本機能は、F02 Word→Markdown変換機能とF03 Excel→Markdown変換機能で整理したOffice解析、内部変換データ、相対パス参照の方針を流用する。
 PowerPoint固有の入力構造は解析対象XMLが異なるが、Open XMLを直接解析して表示用Markdownを生成する考え方は既存機能と共通化する。
+Office package読み取りは共通の読み取り専用ZIP readerを使用し、XML解析は共通のOOXML向けXML parserを使用する。
+これにより、配布するVSIXの実行時にnpm registry由来のZIP/XML parserを同梱・実行しない。
+
+ZIP readerの対応範囲は、通常のOfficeファイルで使われる `store` と `deflate` 圧縮に限定する。
+暗号化、multi-disk、Zip64、未知の圧縮方式は安全に失敗させる。
+ZIP entry名、relationship target、外部relationshipは共通処理で検証し、package root外や期待root外への参照は拒否する。
+
+XML parserは要素、属性、テキスト、CDATA、XML entity decode、namespace prefixのlocal name化に対応する。
+DOCTYPE、ENTITY、外部entity、processing instruction由来の外部参照は扱わず、XXEが成立しないようにする。
 
 | 流用元 | 流用する考え方 | F04での適用 |
 |---|---|---|

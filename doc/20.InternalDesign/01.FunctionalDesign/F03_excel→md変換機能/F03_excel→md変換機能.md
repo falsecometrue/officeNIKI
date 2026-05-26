@@ -22,7 +22,7 @@ Excel .xlsx
 | 項目 | 方針 |
 |---|---|
 | 優先順位 | AIが内容を理解できること、人間が読みやすいこと、手修正しやすいこと、Git差分でレビューしやすいこと、元Excelに近い見た目の順に優先する |
-| Excel解析方式 | `.xlsx` を zip / Open XML として直接解析する |
+| Excel解析方式 | `.xlsx` を ZIP / Open XML として直接解析する。ZIP/XML解析はruntime npm packageに依存せず、拡張機能内の共通実装を使用する |
 | 出力構成 | Markdown: シートリンクMarkdown + 個別シートMarkdown + 共通 `resources/`<br />Markdown split: シートリンクMarkdown + 個別シートMarkdown + 個別シートリソースフォルダ |
 | セル | 意味セルのみ抽出する |
 | 表 | 意味セルの連続ブロックごとにHTML tableを出力する |
@@ -117,6 +117,17 @@ Markdown splitの個別シートMarkdownと個別シートリソースフォル�
 これにより、AIやレビュー時に1シート分のMarkdownと画像リソースだけをコンテキストとして扱えるようにする。
 
 ## 5. 全体処理フロー
+
+`.xlsx` はOffice Open XML packageとして扱う。
+package読み取りは共通の読み取り専用ZIP readerを使用し、XML解析は共通のOOXML向けXML parserを使用する。
+これにより、配布するVSIXの実行時にnpm registry由来のZIP/XML parserを同梱・実行しない。
+
+ZIP readerの対応範囲は、通常のOfficeファイルで使われる `store` と `deflate` 圧縮に限定する。
+暗号化、multi-disk、Zip64、未知の圧縮方式は安全に失敗させる。
+ZIP entry名、relationship target、外部relationshipは共通処理で検証し、package root外や期待root外への参照は拒否する。
+
+XML parserは要素、属性、テキスト、CDATA、XML entity decode、namespace prefixのlocal name化に対応する。
+DOCTYPE、ENTITY、外部entity、processing instruction由来の外部参照は扱わず、XXEが成立しないようにする。
 
 ```mermaid
 flowchart TD

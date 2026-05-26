@@ -1,9 +1,9 @@
 import * as fs from "fs";
 import * as path from "path";
-import AdmZip = require("adm-zip");
 import {
   createTempOutputDirectory,
   discardTempOutput,
+  OfficeZip,
   openOfficeZip,
   readImage,
   replaceOutputPath,
@@ -14,7 +14,7 @@ import { buildXlsxIntermediate, XlsxDict } from "./xlsxToDrawio";
 type Dict = XlsxDict;
 
 type ResourceContext = {
-  zip: AdmZip;
+  zip: OfficeZip;
   resourceDir?: string;
   linkBaseDir: string;
   mode: MarkdownOutputMode;

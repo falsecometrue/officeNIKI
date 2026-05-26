@@ -1,10 +1,9 @@
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import AdmZip = require("adm-zip");
 import * as vscode from "vscode";
 import { convertDocxToMarkdown } from "./converters/docxToMarkdown";
-import { XMLParser } from "fast-xml-parser";
+import { openOfficeZip, parseXml, readText } from "./converters/shared";
 import { convertXlsxToDrawio } from "./converters/xlsxToDrawio";
 
 type TestCase = {
@@ -23,12 +22,6 @@ type ConvertedFixture = {
   resources: string[];
   parsed: any;
 };
-
-const parser = new XMLParser({
-  ignoreAttributes: false,
-  attributeNamePrefix: "",
-  removeNSPrefix: true
-});
 
 export function registerOfficeToMdrowTests(context: vscode.ExtensionContext): void {
   const controller = vscode.tests.createTestController(
@@ -144,7 +137,7 @@ async function convertXlsxFixture(testDataDir: string, fixtureName: string): Pro
     xml,
     markdown: "",
     resources: [],
-    parsed: parser.parse(xml)
+    parsed: parseXml(xml)
   };
 }
 
@@ -303,8 +296,8 @@ function f02TestCases(): TestCase[] {
 }
 
 function workbookSheetNames(workbookPath: string): string[] {
-  const zip = new AdmZip(workbookPath);
-  const workbook = parser.parse(zip.readAsText("xl/workbook.xml"));
+  const zip = openOfficeZip(workbookPath);
+  const workbook = parseXml(readText(zip, "xl/workbook.xml"));
   return asArray(workbook.workbook?.sheets?.sheet).map((sheet: any) => String(sheet.name));
 }
 

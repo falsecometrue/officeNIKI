@@ -1,6 +1,5 @@
 import * as fs from "fs";
 import * as path from "path";
-import AdmZip = require("adm-zip");
 import {
   asArray,
   createTempOutputDirectory,
@@ -10,6 +9,7 @@ import {
   first,
   hasEntry,
   isExternalRelationshipTarget,
+  OfficeZip,
   openOfficeZip,
   quoteAttr,
   readImage,
@@ -119,7 +119,7 @@ function splitCellRef(ref: string): [number, number] {
   return [colNameToIndex(match[1]), Number(match[2])];
 }
 
-function readRelationships(zip: AdmZip, name: string): Record<string, Dict> {
+function readRelationships(zip: OfficeZip, name: string): Record<string, Dict> {
   if (!hasEntry(zip, name)) {
     return {};
   }
@@ -137,7 +137,7 @@ function readRelationships(zip: AdmZip, name: string): Record<string, Dict> {
   return relationships;
 }
 
-function readSharedStrings(zip: AdmZip): string[] {
+function readSharedStrings(zip: OfficeZip): string[] {
   if (!hasEntry(zip, "xl/sharedStrings.xml")) {
     return [];
   }
@@ -145,7 +145,7 @@ function readSharedStrings(zip: AdmZip): string[] {
   return asArray<any>(root.sst?.si).map((si) => findAll(si, "t").map(textContent).join(""));
 }
 
-function parseWorkbook(zip: AdmZip): Dict[] {
+function parseWorkbook(zip: OfficeZip): Dict[] {
   const workbook = readXml(zip, "xl/workbook.xml");
   const workbookRels = readRelationships(zip, "xl/_rels/workbook.xml.rels");
   return asArray<any>(workbook.workbook?.sheets?.sheet).map((sheet) => {
@@ -184,7 +184,7 @@ function normalizeRgb(value: string | undefined): string | undefined {
   return rgb.length === 6 ? `#${rgb}` : undefined;
 }
 
-function parseStyles(zip: AdmZip): Dict[] {
+function parseStyles(zip: OfficeZip): Dict[] {
   if (!hasEntry(zip, "xl/styles.xml")) {
     return [];
   }
@@ -296,7 +296,7 @@ function findColor(node: Dict, colorParent: string): string | undefined {
   return undefined;
 }
 
-function imageDataUri(zip: AdmZip, imagePath: string): string {
+function imageDataUri(zip: OfficeZip, imagePath: string): string {
   const image = readImage(zip, imagePath);
   return image ? `data:${image.mime};base64,${image.data.toString("base64")}` : "";
 }
@@ -435,7 +435,7 @@ function parseDrawingShape(node: Dict, anchorInfo: Dict, kind: "vertex" | "edge"
   return shape;
 }
 
-function parseDrawingPicture(zip: AdmZip, node: Dict, anchorInfo: Dict, drawingRels: Record<string, Dict>, drawingPath: string, pictureIndex: number): Dict | undefined {
+function parseDrawingPicture(zip: OfficeZip, node: Dict, anchorInfo: Dict, drawingRels: Record<string, Dict>, drawingPath: string, pictureIndex: number): Dict | undefined {
   const nv = findAll(node, "cNvPr")[0];
   const blip = findAll(node, "blip")[0];
   const relId = blip?.embed ? String(blip.embed) : "";
@@ -460,7 +460,7 @@ function parseDrawingPicture(zip: AdmZip, node: Dict, anchorInfo: Dict, drawingR
   };
 }
 
-function parseDrawings(zip: AdmZip, drawingPath: string, rows: Dict[], cols: Dict[]): [Dict[], Dict[]] {
+function parseDrawings(zip: OfficeZip, drawingPath: string, rows: Dict[], cols: Dict[]): [Dict[], Dict[]] {
   if (!hasEntry(zip, drawingPath)) {
     return [[], []];
   }
@@ -541,7 +541,7 @@ function nearestVertexId(edge: Dict, vertices: Dict[], useEnd: boolean): string 
   return bestId;
 }
 
-function readImages(zip: AdmZip): Dict[] {
+function readImages(zip: OfficeZip): Dict[] {
   return entries(zip)
     .filter((name) => name.startsWith("xl/media/"))
     .flatMap((name) => {
