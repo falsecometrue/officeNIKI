@@ -149,7 +149,7 @@
     "typescript": "^5.4.5"
   },
   "dependencies": {
-    "adm-zip": "^0.5.17",
-    "fast-xml-parser": "^5.7.3"
+    "adm-zip": "^0.5.18",
+    "fast-xml-parser": "^5.9.3"
   }
 }
